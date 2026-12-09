@@ -1,16 +1,27 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": null,
-  "buildCommand": "if [ -d frontend ]; then (cd frontend && npm install && npm run build) && rm -rf public backend/static && mkdir -p public backend/static && cp -r frontend/dist/* public/ && cp -r frontend/dist/* backend/static/; else (cd ../frontend && npm install && npm run build) && rm -rf public static && mkdir -p public static && cp -r ../frontend/dist/* public/ && cp -r ../frontend/dist/* static/; fi",
-  "outputDirectory": "public",
+  "services": {
+    "backend": {
+      "root": "backend",
+      "framework": "fastapi"
+    },
+    "frontend": {
+      "root": "frontend",
+      "framework": "vite"
+    }
+  },
   "rewrites": [
     {
       "source": "/api/(.*)",
-      "destination": "/api/index.py"
+      "destination": {
+        "service": "backend"
+      }
     },
     {
-      "source": "/((?!assets/|apollo-logo\\.jpg|api/).*)",
-      "destination": "/index.html"
+      "source": "/(.*)",
+      "destination": {
+        "service": "frontend"
+      }
     }
   ]
 }
