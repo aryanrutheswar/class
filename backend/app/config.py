@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     db_user: str = "root"
     db_password: str = ""
     db_name: str = "classconnect"
+    database_url_override: str = ""
 
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
@@ -26,6 +27,19 @@ class Settings(BaseSettings):
 
     @property
     def database_url(self) -> str:
+        raw_pg = (
+            os.getenv("DATABASE_URL")
+            or os.getenv("POSTGRES_URL")
+            or os.getenv("POSTGRES_PRISMA_URL")
+            or self.database_url_override
+        ).strip()
+        if raw_pg:
+            if raw_pg.startswith("postgres://"):
+                return "postgresql+psycopg://" + raw_pg[len("postgres://") :]
+            if raw_pg.startswith("postgresql://") and "+psycopg" not in raw_pg:
+                return "postgresql+psycopg://" + raw_pg[len("postgresql://") :]
+            return raw_pg
+
         password_part = f":{self.db_password}" if self.db_password else ""
         return (
             f"mysql+pymysql://{self.db_user}{password_part}"

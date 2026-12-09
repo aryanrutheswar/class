@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -6,14 +7,24 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.config import get_settings
+from app.database import Base, engine
+import app.models  # noqa: F401
 from app.routers import auth, chat, notifications, posts, preferences, users
 
 settings = get_settings()
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    Base.metadata.create_all(bind=engine)
+    yield
+
 
 app = FastAPI(
     title=settings.app_name,
     version="1.0.0",
     description="ClassConnect Student Community Platform API",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
