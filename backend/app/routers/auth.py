@@ -59,7 +59,6 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
             detail="This username is already taken",
         )
 
-    code = generate_verification_code()
     user = User(
         username=payload.username,
         email=email_norm,
@@ -69,8 +68,8 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
         major=payload.major.strip(),
         graduation_year=payload.graduation_year,
         bio="",
-        is_verified=False,
-        verification_code=code,
+        is_verified=True,
+        verification_code=None,
     )
     db.add(user)
     db.flush()
@@ -90,7 +89,7 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
     return AuthResponse(
         access_token=token,
         user=_build_user_me(user, prefs),
-        verification_code_hint=code,
+        verification_code_hint=None,
     )
 
 
@@ -148,12 +147,18 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
             detail="Invalid email/username or password",
         )
 
+    if not user.is_verified:
+        user.is_verified = True
+        user.verification_code = None
+        db.commit()
+        db.refresh(user)
+
     prefs = user.preferences or ensure_user_preferences(db, user.id)
     token = create_access_token(user.id)
     return AuthResponse(
         access_token=token,
         user=_build_user_me(user, prefs),
-        verification_code_hint=user.verification_code if not user.is_verified else None,
+        verification_code_hint=None,
     )
 
 

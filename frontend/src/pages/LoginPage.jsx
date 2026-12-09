@@ -19,14 +19,8 @@ export default function LoginPage() {
     setError("");
     setSubmitting(true);
     try {
-      const res = await login(identifier, password);
-      if (!res.user.is_verified) {
-        navigate("/verify");
-      } else if (!res.user.preferences?.onboarding_completed) {
-        navigate("/onboarding");
-      } else {
-        navigate("/");
-      }
+      await login(identifier, password);
+      navigate("/");
     } catch (err) {
       setError(err.message || "Unable to sign in");
     } finally {

@@ -11,7 +11,6 @@ import MessagesPage from "./pages/MessagesPage";
 import NotificationsPage from "./pages/NotificationsPage";
 import ProfilePage from "./pages/ProfilePage";
 import RegisterPage from "./pages/RegisterPage";
-import VerifyPage from "./pages/VerifyPage";
 
 function FullscreenLoader() {
   return (
@@ -34,17 +33,6 @@ function PublicOnlyRoute({ children }) {
   const { user, loading } = useAuth();
   if (loading) return <FullscreenLoader />;
   if (user) {
-    if (!user.is_verified) return <Navigate to="/verify" replace />;
-    return <Navigate to="/" replace />;
-  }
-  return children;
-}
-
-function VerifyGuard({ children }) {
-  const { user, loading } = useAuth();
-  if (loading) return <FullscreenLoader />;
-  if (!user) return <Navigate to="/login" replace />;
-  if (user.is_verified) {
     return <Navigate to="/" replace />;
   }
   return children;
@@ -54,7 +42,6 @@ function ProtectedRoute({ children }) {
   const { user, loading } = useAuth();
   if (loading) return <FullscreenLoader />;
   if (!user) return <Navigate to="/login" replace />;
-  if (!user.is_verified) return <Navigate to="/verify" replace />;
   return children;
 }
 
@@ -83,11 +70,7 @@ export default function App() {
             />
             <Route
               path="/verify"
-              element={
-                <VerifyGuard>
-                  <VerifyPage />
-                </VerifyGuard>
-              }
+              element={<Navigate to="/" replace />}
             />
             <Route
               path="/"

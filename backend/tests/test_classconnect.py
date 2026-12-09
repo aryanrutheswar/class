@@ -33,30 +33,11 @@ def _register_and_verify(client: TestClient, suffix: str, password: str = "Stron
     assert res.status_code == 201, res.text
     data = res.json()
     token = data["access_token"]
-    code = data["verification_code_hint"]
-    assert data["user"]["is_verified"] is False
+    assert data["user"]["is_verified"] is True
     assert data["user"]["preferences"]["accent_color"] == "#D4AF37"
     assert data["user"]["preferences"]["theme_mode"] == "light"
     assert data["user"]["preferences"]["onboarding_completed"] is True
-
-    # Verify with wrong code fails
-    bad_verify = client.post(
-        "/api/auth/verify",
-        json={"code": "000000"},
-        headers={"Authorization": f"Bearer {token}"},
-    )
-    assert bad_verify.status_code == 400
-
-    # Verify with real code succeeds
-    verify = client.post(
-        "/api/auth/verify",
-        json={"code": code},
-        headers={"Authorization": f"Bearer {token}"},
-    )
-    assert verify.status_code == 200, verify.text
-    assert verify.json()["is_verified"] is True
-    assert verify.json()["preferences"]["onboarding_completed"] is True
-    return {"token": token, "user": verify.json(), "password": password}
+    return {"token": token, "user": data["user"], "password": password}
 
 
 def test_onboarding_preferences_isolation_and_persistence(client: TestClient):

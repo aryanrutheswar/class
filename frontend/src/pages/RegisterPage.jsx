@@ -41,7 +41,7 @@ export default function RegisterPage() {
           ? parseInt(form.graduation_year, 10)
           : null,
       });
-      navigate("/verify");
+      navigate("/");
     } catch (err) {
       setError(err.message || "Registration failed");
     } finally {
