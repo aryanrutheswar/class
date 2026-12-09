@@ -1,0 +1,201 @@
+import re
+from datetime import datetime
+from typing import List, Literal, Optional
+from pydantic import BaseModel, EmailStr, Field, field_validator
+
+HEX_COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
+USERNAME_RE = re.compile(r"^[a-zA-Z0-9_]{3,32}$")
+
+DEFAULT_ACCENT_COLOR = "#D4AF37"
+DEFAULT_THEME_MODE = "light"
+
+
+def validate_hex_color(value: str) -> str:
+    cleaned = value.strip()
+    if not HEX_COLOR_RE.match(cleaned):
+        raise ValueError("accent_color must be a valid 6-digit HEX color (e.g. #10B981)")
+    return cleaned.upper()
+
+
+# ---------- Preferences ----------
+
+class PreferencesResponse(BaseModel):
+    accent_color: str
+    theme_mode: Literal["dark", "light", "system"]
+    onboarding_completed: bool
+    updated_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class PreferencesUpdate(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    accent_color: Optional[str] = None
+    theme_mode: Optional[Literal["dark", "light", "system"]] = None
+    onboarding_completed: Optional[bool] = None
+
+    @field_validator("accent_color")
+    @classmethod
+    def check_hex(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return v
+        return validate_hex_color(v)
+
+
+# ---------- Auth & Users ----------
+
+class RegisterRequest(BaseModel):
+    username: str = Field(min_length=3, max_length=32)
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
+    full_name: str = Field(min_length=2, max_length=100)
+    university: str = Field(default="", max_length=120)
+    major: str = Field(default="", max_length=120)
+    graduation_year: Optional[int] = Field(default=None, ge=1990, le=2040)
+
+    @field_validator("username")
+    @classmethod
+    def check_username(cls, v: str) -> str:
+        cleaned = v.strip().lower()
+        if not USERNAME_RE.match(cleaned):
+            raise ValueError(
+                "Username must be 3-32 characters of letters, numbers, or underscores"
+            )
+        return cleaned
+
+
+class VerifyAccountRequest(BaseModel):
+    code: str = Field(min_length=4, max_length=12)
+
+
+class LoginRequest(BaseModel):
+    identifier: str = Field(min_length=1, max_length=255)
+    password: str = Field(min_length=1, max_length=128)
+
+
+class UserSummary(BaseModel):
+    id: int
+    username: str
+    full_name: str
+    university: str
+    major: str
+    graduation_year: Optional[int] = None
+    bio: str
+
+    model_config = {"from_attributes": True}
+
+
+class UserMe(UserSummary):
+    email: str
+    is_verified: bool
+    created_at: datetime
+    preferences: PreferencesResponse
+
+
+class AuthResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: UserMe
+    verification_code_hint: Optional[str] = None
+
+
+class ProfileUpdateRequest(BaseModel):
+    full_name: Optional[str] = Field(default=None, min_length=2, max_length=100)
+    bio: Optional[str] = Field(default=None, max_length=500)
+    university: Optional[str] = Field(default=None, max_length=120)
+    major: Optional[str] = Field(default=None, max_length=120)
+    graduation_year: Optional[int] = Field(default=None, ge=1990, le=2040)
+
+
+class PublicProfileResponse(UserSummary):
+    followers_count: int
+    following_count: int
+    posts_count: int
+    is_following: bool
+    is_self: bool
+    created_at: datetime
+
+
+# ---------- Posts & Comments ----------
+
+class PostCreateRequest(BaseModel):
+    title: str = Field(min_length=3, max_length=180)
+    content: str = Field(min_length=3, max_length=4000)
+    category: str = Field(default="Achievement", max_length=40)
+    tags: str = Field(default="", max_length=255)
+
+
+class CommentCreateRequest(BaseModel):
+    content: str = Field(min_length=1, max_length=1000)
+
+
+class CommentResponse(BaseModel):
+    id: int
+    post_id: int
+    content: str
+    created_at: datetime
+    author: UserSummary
+
+
+class PostResponse(BaseModel):
+    id: int
+    title: str
+    content: str
+    category: str
+    tags: str
+    created_at: datetime
+    author: UserSummary
+    likes_count: int
+    comments_count: int
+    bookmarks_count: int
+    liked_by_me: bool
+    bookmarked_by_me: bool
+
+
+# ---------- Messaging ----------
+
+class ConversationCreateRequest(BaseModel):
+    member_ids: List[int] = Field(min_length=1)
+    name: Optional[str] = Field(default=None, max_length=120)
+    is_group: bool = False
+
+
+class MessageCreateRequest(BaseModel):
+    content: str = Field(default="", max_length=4000)
+    message_type: Literal["text", "voice"] = "text"
+    voice_duration_sec: Optional[int] = Field(default=None, ge=1, le=300)
+    audio_data: Optional[str] = None
+
+
+class MessageResponse(BaseModel):
+    id: int
+    conversation_id: int
+    sender_id: int
+    sender: UserSummary
+    content: str
+    message_type: str
+    voice_duration_sec: Optional[int] = None
+    audio_data: Optional[str] = None
+    created_at: datetime
+
+
+class ConversationResponse(BaseModel):
+    id: int
+    name: Optional[str]
+    is_group: bool
+    members: List[UserSummary]
+    last_message: Optional[MessageResponse] = None
+    created_at: datetime
+
+
+# ---------- Notifications ----------
+
+class NotificationResponse(BaseModel):
+    id: int
+    type: str
+    reference_id: Optional[int] = None
+    message: str
+    is_read: bool
+    created_at: datetime
+    actor: UserSummary

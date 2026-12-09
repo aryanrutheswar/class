@@ -1,0 +1,46 @@
+from functools import lru_cache
+from typing import List
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    app_name: str = "ClassConnect"
+    secret_key: str = "dev-only-change-me-in-production-classconnect-secret-key-2026"
+    jwt_algorithm: str = "HS256"
+    access_token_expire_minutes: int = 1440
+
+    db_host: str = "127.0.0.1"
+    db_port: int = 3306
+    db_user: str = "root"
+    db_password: str = ""
+    db_name: str = "classconnect"
+
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    @property
+    def database_url(self) -> str:
+        password_part = f":{self.db_password}" if self.db_password else ""
+        return (
+            f"mysql+pymysql://{self.db_user}{password_part}"
+            f"@{self.db_host}:{self.db_port}/{self.db_name}?charset=utf8mb4"
+        )
+
+    @property
+    def server_base_url(self) -> str:
+        password_part = f":{self.db_password}" if self.db_password else ""
+        return f"mysql+pymysql://{self.db_user}{password_part}@{self.db_host}:{self.db_port}/?charset=utf8mb4"
+
+    @property
+    def cors_origin_list(self) -> List[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

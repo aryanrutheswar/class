@@ -1,0 +1,406 @@
+import React, { useEffect, useState } from "react";
+import { Link, NavLink, useNavigate } from "react-router-dom";
+import {
+  Bell,
+  Bookmark,
+  Home,
+  LogOut,
+  MessageCircle,
+  Plus,
+  Search,
+  User,
+} from "lucide-react";
+import { useAuth } from "../context/AuthContext";
+import { apiFetch } from "../utils/api";
+import ApolloLogo from "./ApolloLogo";
+import Avatar from "./Avatar";
+import RightSidebar from "./RightSidebar";
+import StudentSearchBar from "./StudentSearchBar";
+
+export default function Layout({
+  children,
+  showRightSidebar = true,
+  onCreateClick,
+}) {
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [myStats, setMyStats] = useState({
+    posts_count: 0,
+    followers_count: 0,
+    following_count: 0,
+  });
+
+  useEffect(() => {
+    let active = true;
+    const loadUnread = async () => {
+      try {
+        const notifs = await apiFetch("/api/notifications");
+        if (active && Array.isArray(notifs)) {
+          setUnreadCount(notifs.filter((n) => !n.is_read).length);
+        }
+      } catch {
+        // Ignore transient fetch errors
+      }
+    };
+    loadUnread();
+    const timer = setInterval(loadUnread, 25000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!user?.username) return;
+    let active = true;
+    apiFetch(`/api/users/${encodeURIComponent(user.username)}`)
+      .then((prof) => {
+        if (active && prof) {
+          setMyStats({
+            posts_count: prof.posts_count ?? 0,
+            followers_count: prof.followers_count ?? 0,
+            following_count: prof.following_count ?? 0,
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [user?.username]);
+
+  const handleLogout = async () => {
+    await logout();
+    navigate("/login");
+  };
+
+  const handleCreate = () => {
+    if (onCreateClick) {
+      onCreateClick();
+    } else {
+      navigate("/?compose=1");
+    }
+  };
+
+  const navItems = [
+    { to: "/", label: "Feed", icon: Home, end: true },
+    { to: "/explore", label: "Search", icon: Search },
+    { to: "/messages", label: "Messages", icon: MessageCircle },
+    {
+      to: "/notifications",
+      label: "Notifications",
+      icon: Bell,
+      badge: unreadCount,
+    },
+    { to: "/bookmarks", label: "Bookmarks", icon: Bookmark },
+    {
+      to: user ? `/profile/${user.username}` : "/",
+      label: "Profile",
+      icon: User,
+    },
+  ];
+
+  return (
+    <div
+      className="min-h-screen flex theme-transition"
+      style={{ backgroundColor: "var(--background)", color: "var(--text-primary)" }}
+    >
+      {/* Left Sidebar (Reference Image 1 & 2 layout) */}
+      <aside
+        className="hidden md:flex md:fixed md:inset-y-0 md:left-0 md:w-20 lg:w-64 flex-col justify-between border-r px-3 lg:px-5 py-5 z-30 overflow-y-auto theme-transition"
+        style={{
+          backgroundColor: "var(--surface)",
+          borderColor: "var(--border)",
+        }}
+      >
+        <div className="space-y-5">
+          <Link
+            to="/"
+            className="flex items-center justify-center lg:justify-start px-1 group"
+          >
+            <ApolloLogo
+              variant="icon"
+              className="lg:hidden transition-transform group-hover:scale-105"
+            />
+            <ApolloLogo className="hidden lg:block h-9 transition-transform group-hover:scale-[1.03]" />
+          </Link>
+
+          {/* Centered Profile Summary (as in Reference Image 1 & 2) */}
+          {user && (
+            <div
+              className="hidden lg:flex flex-col items-center text-center pt-2 pb-4 border-b space-y-2.5"
+              style={{ borderColor: "var(--border)" }}
+            >
+              <Link
+                to={`/profile/${user.username}`}
+                className="p-0.5 rounded-full transition-transform hover:scale-105"
+                style={{
+                  border: "2px solid var(--accent-color)",
+                }}
+              >
+                <Avatar name={user.full_name} size="lg" highlight />
+              </Link>
+              <div className="min-w-0 w-full">
+                <Link
+                  to={`/profile/${user.username}`}
+                  className="text-sm font-bold truncate block hover:underline"
+                >
+                  {user.full_name}
+                </Link>
+                <div
+                  className="text-xs truncate"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  @{user.username}
+                </div>
+              </div>
+
+              <div className="w-full grid grid-cols-3 gap-1 pt-1 text-center">
+                <div>
+                  <div className="font-display font-bold text-sm">
+                    {myStats.posts_count}
+                  </div>
+                  <div
+                    className="text-[10px]"
+                    style={{ color: "var(--text-secondary)" }}
+                  >
+                    Posts
+                  </div>
+                </div>
+                <div
+                  className="border-x"
+                  style={{ borderColor: "var(--border)" }}
+                >
+                  <div className="font-display font-bold text-sm">
+                    {myStats.followers_count}
+                  </div>
+                  <div
+                    className="text-[10px]"
+                    style={{ color: "var(--text-secondary)" }}
+                  >
+                    Followers
+                  </div>
+                </div>
+                <div>
+                  <div className="font-display font-bold text-sm">
+                    {myStats.following_count}
+                  </div>
+                  <div
+                    className="text-[10px]"
+                    style={{ color: "var(--text-secondary)" }}
+                  >
+                    Following
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Navigation Links */}
+          <nav className="space-y-1" aria-label="Main navigation">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              return (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  title={item.label}
+                  className="flex items-center justify-center lg:justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all hover:translate-x-0.5"
+                  style={({ isActive }) => ({
+                    backgroundColor: isActive ? "var(--accent-soft)" : "transparent",
+                    color: isActive ? "var(--accent-ink)" : "var(--text-secondary)",
+                    border: isActive
+                      ? "1px solid var(--accent-border)"
+                      : "1px solid transparent",
+                  })}
+                >
+                  <span className="flex items-center gap-3.5 relative">
+                    <Icon size={19} />
+                    <span className="hidden lg:inline">{item.label}</span>
+                    {item.badge > 0 && (
+                      <span
+                        className="lg:hidden absolute -top-1 -right-1.5 min-w-[16px] h-[16px] px-1 rounded-full text-[9px] font-bold flex items-center justify-center"
+                        style={{
+                          backgroundColor: "var(--accent-color)",
+                          color: "var(--accent-fg)",
+                        }}
+                      >
+                        {item.badge}
+                      </span>
+                    )}
+                  </span>
+                  {item.badge > 0 && (
+                    <span
+                      className="hidden lg:flex px-2 py-0.5 rounded-full text-[11px] font-bold"
+                      style={{
+                        backgroundColor: "var(--accent-color)",
+                        color: "var(--accent-fg)",
+                      }}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                </NavLink>
+              );
+            })}
+          </nav>
+        </div>
+
+        {/* Bottom Logout */}
+        <div
+          className="pt-4 border-t"
+          style={{ borderColor: "var(--border)" }}
+        >
+          <button
+            type="button"
+            onClick={handleLogout}
+            title="Log out"
+            aria-label="Log out"
+            className="w-full flex items-center justify-center lg:justify-start gap-3 px-3 py-2.5 rounded-xl text-sm font-medium cursor-pointer transition-colors"
+            style={{ color: "var(--text-secondary)" }}
+          >
+            <LogOut size={18} />
+            <span className="hidden lg:inline">Logout</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Center + Right Column Wrapper */}
+      <div className="flex-1 min-w-0 md:pl-20 lg:pl-64 flex flex-col min-h-screen">
+        {/* Top Bar (Search Pill + Bell + Messages + Create a post Pill CTA) */}
+        <header
+          className="sticky top-0 z-20 backdrop-blur-md border-b theme-transition"
+          style={{
+            backgroundColor: "color-mix(in srgb, var(--background) 90%, transparent)",
+            borderColor: "var(--border)",
+          }}
+        >
+          <div className="w-full px-4 sm:px-8 lg:px-10 h-16 flex items-center justify-between gap-3">
+            <Link to="/" className="flex md:hidden items-center gap-2 shrink-0">
+              <ApolloLogo className="h-8" />
+            </Link>
+
+            <div className="flex-1 flex justify-center lg:justify-start">
+              <StudentSearchBar />
+            </div>
+
+            <div className="flex items-center gap-2.5 shrink-0">
+              <Link
+                to="/notifications"
+                className="relative p-2 rounded-full transition-colors"
+                style={{
+                  backgroundColor: "var(--surface)",
+                  color: "var(--text-primary)",
+                  border: "1px solid var(--border)",
+                }}
+                aria-label="Notifications"
+                title="Notifications"
+              >
+                <Bell size={18} />
+                {unreadCount > 0 && (
+                  <span
+                    className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full text-[10px] font-bold flex items-center justify-center"
+                    style={{
+                      backgroundColor: "var(--accent-color)",
+                      color: "var(--accent-fg)",
+                    }}
+                  >
+                    {unreadCount}
+                  </span>
+                )}
+              </Link>
+
+              <Link
+                to="/messages"
+                className="hidden sm:flex p-2 rounded-full transition-colors"
+                style={{
+                  backgroundColor: "var(--surface)",
+                  color: "var(--text-primary)",
+                  border: "1px solid var(--border)",
+                }}
+                aria-label="Messages"
+                title="Messages"
+              >
+                <MessageCircle size={18} />
+              </Link>
+
+              <button
+                type="button"
+                onClick={handleCreate}
+                className="cc-btn-accent cc-pill-btn px-3.5 sm:px-5 py-2 text-xs font-semibold cursor-pointer"
+                aria-label="Create a post"
+              >
+                <Plus size={15} />
+                <span className="hidden sm:inline">Create a post</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="p-2 rounded-full cursor-pointer md:hidden border"
+                style={{
+                  backgroundColor: "var(--surface)",
+                  borderColor: "var(--border)",
+                  color: "var(--text-secondary)",
+                }}
+                title="Log out"
+                aria-label="Log out"
+              >
+                <LogOut size={16} />
+              </button>
+            </div>
+          </div>
+        </header>
+
+        {/* Three-Column Body */}
+        <div className="flex-1 w-full px-4 sm:px-8 lg:px-10 py-7 pb-24 md:pb-12">
+          <div className="max-w-6xl mx-auto flex justify-center gap-8 lg:gap-10 items-start">
+            <main className="flex-1 min-w-0">{children}</main>
+            {showRightSidebar && <RightSidebar />}
+          </div>
+        </div>
+      </div>
+
+      {/* Mobile Bottom Navigation */}
+      <nav
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t px-2 py-1.5 flex items-center justify-around backdrop-blur-md"
+        style={{
+          backgroundColor: "color-mix(in srgb, var(--surface) 94%, transparent)",
+          borderColor: "var(--border)",
+        }}
+        aria-label="Mobile navigation"
+      >
+        {[
+          { to: "/", label: "Feed", icon: Home, end: true },
+          { to: "/explore", label: "Search", icon: Search },
+          { to: "/messages", label: "Messages", icon: MessageCircle },
+          { to: "/bookmarks", label: "Saved", icon: Bookmark },
+          {
+            to: user ? `/profile/${user.username}` : "/",
+            label: "Profile",
+            icon: User,
+          },
+        ].map((item) => {
+          const Icon = item.icon;
+          return (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.end}
+              className="flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[11px] font-medium"
+              style={({ isActive }) => ({
+                color: isActive ? "var(--accent-ink)" : "var(--text-secondary)",
+                backgroundColor: isActive ? "var(--accent-soft)" : "transparent",
+              })}
+            >
+              <Icon size={18} />
+              <span>{item.label}</span>
+            </NavLink>
+          );
+        })}
+      </nav>
+    </div>
+  );
+}

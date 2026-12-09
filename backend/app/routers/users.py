@@ -1,0 +1,152 @@
+from typing import List, Optional
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import case, func, or_
+from sqlalchemy.orm import Session
+
+from app.database import get_db
+from app.models import Follow, Notification, Post, User
+from app.schemas import ProfileUpdateRequest, PublicProfileResponse, UserSummary
+from app.security import get_verified_user
+
+router = APIRouter(prefix="/api/users", tags=["users"])
+
+
+@router.get("", response_model=List[UserSummary])
+def list_students(
+    q: Optional[str] = Query(default=None, max_length=80),
+    current_user: User = Depends(get_verified_user),
+    db: Session = Depends(get_db),
+):
+    query = db.query(User).filter(User.is_verified.is_(True))
+    if q and q.strip():
+        cleaned = q.strip().lstrip("@")
+        cleaned_lower = cleaned.lower()
+        like = f"%{cleaned}%"
+        query = query.filter(
+            or_(
+                User.username.ilike(like),
+                User.full_name.ilike(like),
+                User.major.ilike(like),
+                User.university.ilike(like),
+            )
+        )
+        exact_rank = case(
+            (func.lower(User.username) == cleaned_lower, 0),
+            (func.lower(User.full_name) == cleaned_lower, 1),
+            else_=2,
+        )
+        return query.order_by(exact_rank, User.full_name.asc()).limit(50).all()
+    return query.order_by(User.full_name.asc()).limit(50).all()
+
+
+@router.put("/me", response_model=UserSummary)
+def update_my_profile(
+    payload: ProfileUpdateRequest,
+    current_user: User = Depends(get_verified_user),
+    db: Session = Depends(get_db),
+):
+    if payload.full_name is not None:
+        current_user.full_name = payload.full_name.strip()
+    if payload.bio is not None:
+        current_user.bio = payload.bio.strip()
+    if payload.university is not None:
+        current_user.university = payload.university.strip()
+    if payload.major is not None:
+        current_user.major = payload.major.strip()
+    if payload.graduation_year is not None:
+        current_user.graduation_year = payload.graduation_year
+
+    db.commit()
+    db.refresh(current_user)
+    return current_user
+
+
+@router.get("/{username}", response_model=PublicProfileResponse)
+def get_profile(
+    username: str,
+    current_user: User = Depends(get_verified_user),
+    db: Session = Depends(get_db),
+):
+    target = (
+        db.query(User).filter(User.username == username.strip().lower()).first()
+    )
+    if not target:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Student not found"
+        )
+
+    followers_count = db.query(Follow).filter(Follow.following_id == target.id).count()
+    following_count = db.query(Follow).filter(Follow.follower_id == target.id).count()
+    posts_count = db.query(Post).filter(Post.author_id == target.id).count()
+    is_following = (
+        db.query(Follow)
+        .filter(
+            Follow.follower_id == current_user.id,
+            Follow.following_id == target.id,
+        )
+        .first()
+        is not None
+    )
+
+    return PublicProfileResponse(
+        id=target.id,
+        username=target.username,
+        full_name=target.full_name,
+        university=target.university,
+        major=target.major,
+        graduation_year=target.graduation_year,
+        bio=target.bio,
+        followers_count=followers_count,
+        following_count=following_count,
+        posts_count=posts_count,
+        is_following=is_following,
+        is_self=(target.id == current_user.id),
+        created_at=target.created_at,
+    )
+
+
+@router.post("/{user_id}/follow")
+def toggle_follow(
+    user_id: int,
+    current_user: User = Depends(get_verified_user),
+    db: Session = Depends(get_db),
+):
+    if user_id == current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="You cannot follow yourself",
+        )
+    target = db.query(User).filter(User.id == user_id).first()
+    if not target:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Student not found"
+        )
+
+    existing = (
+        db.query(Follow)
+        .filter(
+            Follow.follower_id == current_user.id,
+            Follow.following_id == user_id,
+        )
+        .first()
+    )
+    if existing:
+        db.delete(existing)
+        db.commit()
+        following = False
+    else:
+        db.add(Follow(follower_id=current_user.id, following_id=user_id))
+        db.add(
+            Notification(
+                user_id=user_id,
+                actor_id=current_user.id,
+                type="follow",
+                reference_id=current_user.id,
+                message=f"{current_user.full_name} started following you",
+            )
+        )
+        db.commit()
+        following = True
+
+    followers_count = db.query(Follow).filter(Follow.following_id == user_id).count()
+    return {"following": following, "followers_count": followers_count}
