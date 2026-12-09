@@ -37,7 +37,14 @@ def health_check():
     return {"status": "ok", "app": settings.app_name}
 
 
-FRONTEND_DIST = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
+_STATIC_CANDIDATES = [
+    Path(__file__).resolve().parent.parent / "static",
+    Path(__file__).resolve().parent.parent.parent / "frontend" / "dist",
+]
+FRONTEND_DIST = next(
+    (p for p in _STATIC_CANDIDATES if (p / "index.html").is_file()),
+    _STATIC_CANDIDATES[1],
+)
 if (FRONTEND_DIST / "index.html").is_file():
     assets_dir = FRONTEND_DIST / "assets"
     if assets_dir.is_dir():

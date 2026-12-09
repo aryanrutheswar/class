@@ -1,8 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "buildCommand": "if [ -d frontend ]; then cd frontend; else cd ../frontend; fi && npm install && npm run build",
-  "outputDirectory": "frontend/dist",
+  "buildCommand": "if [ -d frontend ]; then (cd frontend && npm install && npm run build) && rm -rf public backend/static && mkdir -p public backend/static && cp -r frontend/dist/* public/ && cp -r frontend/dist/* backend/static/; else (cd ../frontend && npm install && npm run build) && rm -rf public static && mkdir -p public static && cp -r ../frontend/dist/* public/ && cp -r ../frontend/dist/* static/; fi",
+  "outputDirectory": "public",
   "rewrites": [
     {
       "source": "/api/(.*)",
