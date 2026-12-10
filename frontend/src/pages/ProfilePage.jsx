@@ -130,7 +130,138 @@ export default function ProfilePage() {
           </div>
         ) : profile ? (
           <>
-            <section className="cc-card p-4 sm:p-8 rounded-2xl space-y-4 md:space-y-6">
+            {/* Mobile Profile Header (Reference Phone 5) */}
+            <section className="md:hidden space-y-4">
+              <div className="flex items-center justify-between">
+                <span className="font-display font-bold text-base">
+                  @{profile.username}
+                </span>
+                <div className="flex items-center gap-2">
+                  {(profile.is_self || profile.id === user?.id) && (
+                    <Link
+                      to="/settings"
+                      className="w-9 h-9 rounded-full flex items-center justify-center border"
+                      style={{
+                        backgroundColor: "var(--surface)",
+                        borderColor: "var(--border)",
+                        color: "var(--text-primary)",
+                      }}
+                      aria-label="Settings"
+                    >
+                      <Settings size={16} />
+                    </Link>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-5">
+                <Avatar name={profile.full_name} size="xl" highlight />
+                <div className="flex-1 grid grid-cols-3 text-center gap-2">
+                  <div>
+                    <div className="font-display font-bold text-lg">
+                      {profile.posts_count}
+                    </div>
+                    <div className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
+                      achievements
+                    </div>
+                  </div>
+                  <div>
+                    <div className="font-display font-bold text-lg">
+                      {profile.followers_count}
+                    </div>
+                    <div className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
+                      followers
+                    </div>
+                  </div>
+                  <div>
+                    <div className="font-display font-bold text-lg">
+                      {profile.following_count}
+                    </div>
+                    <div className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
+                      following
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <h1 className="font-display font-bold text-base uppercase tracking-tight">
+                  {profile.full_name}
+                </h1>
+                {(profile.university || profile.major || profile.graduation_year) && (
+                  <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                    {[
+                      profile.major,
+                      profile.university,
+                      profile.graduation_year
+                        ? `Class of ${profile.graduation_year}`
+                        : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" • ")}
+                  </p>
+                )}
+                {profile.bio && (
+                  <p className="text-xs leading-relaxed pt-0.5" style={{ color: "var(--text-secondary)" }}>
+                    {profile.bio}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2">
+                {profile.is_self || profile.id === user?.id ? (
+                  <button
+                    type="button"
+                    onClick={() => setEditing((v) => !v)}
+                    className="w-full py-2.5 min-h-[42px] rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer border"
+                    style={{
+                      backgroundColor: "var(--surface-elevated)",
+                      borderColor: "var(--border)",
+                      color: "var(--text-primary)",
+                    }}
+                  >
+                    <Edit3 size={14} />
+                    <span>{editing ? "Cancel" : "Edit Profile"}</span>
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleToggleFollow}
+                      className="cc-btn-accent flex-1 py-2.5 min-h-[42px] rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      {profile.is_following ? (
+                        <>
+                          <UserCheck size={14} />
+                          <span>Following</span>
+                        </>
+                      ) : (
+                        <>
+                          <UserPlus size={14} />
+                          <span>Follow</span>
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleMessage}
+                      className="flex-1 py-2.5 min-h-[42px] rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer border"
+                      style={{
+                        backgroundColor: "var(--surface-elevated)",
+                        borderColor: "var(--border)",
+                        color: "var(--text-primary)",
+                      }}
+                    >
+                      <MessageCircle size={14} />
+                      <span>Message</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            </section>
+
+            {/* Desktop Profile Header (unchanged) */}
+            <section className="hidden md:block cc-card p-8 rounded-2xl space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center gap-6">
                 <div className="flex justify-center sm:justify-start">
                   <Avatar name={profile.full_name} size="xl" highlight />
@@ -338,13 +469,13 @@ export default function ProfilePage() {
             {/* Reference Image 3 Profile Tabs */}
             <section className="space-y-5">
               <div
-                className="border-t flex items-center justify-center gap-8"
+                className="max-md:border-b md:border-t grid grid-cols-2 md:flex items-center justify-center md:gap-8"
                 style={{ borderColor: "var(--border)" }}
               >
                 <button
                   type="button"
                   onClick={() => setActiveTab("posts")}
-                  className="py-3 max-md:min-h-[40px] text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer border-t-2 -mt-px transition-colors"
+                  className="py-3 max-md:min-h-[42px] text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-1.5 cursor-pointer max-md:border-b-2 md:border-t-2 max-md:-mb-px md:-mt-px transition-colors"
                   style={{
                     borderColor:
                       activeTab === "posts" ? "var(--accent-ink)" : "transparent",
@@ -354,7 +485,7 @@ export default function ProfilePage() {
                         : "var(--text-muted)",
                   }}
                 >
-                  <Grid size={14} />
+                  <Grid size={14} className="hidden md:inline" />
                   <span>Achievements</span>
                 </button>
 
@@ -362,7 +493,7 @@ export default function ProfilePage() {
                   <button
                     type="button"
                     onClick={() => setActiveTab("saved")}
-                    className="py-3 max-md:min-h-[40px] text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer border-t-2 -mt-px transition-colors"
+                    className="py-3 max-md:min-h-[42px] text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-1.5 cursor-pointer max-md:border-b-2 md:border-t-2 max-md:-mb-px md:-mt-px transition-colors"
                     style={{
                       borderColor:
                         activeTab === "saved" ? "var(--accent-ink)" : "transparent",
@@ -372,7 +503,7 @@ export default function ProfilePage() {
                           : "var(--text-muted)",
                     }}
                   >
-                    <Bookmark size={14} />
+                    <Bookmark size={14} className="hidden md:inline" />
                     <span>Saved</span>
                   </button>
                 )}
@@ -384,15 +515,20 @@ export default function ProfilePage() {
                     className="cc-card p-6 md:p-8 rounded-2xl text-center space-y-3"
                     style={{ color: "var(--text-secondary)" }}
                   >
-                    <p className="text-sm">No achievements posted yet.</p>
+                    <p className="font-display font-semibold text-sm" style={{ color: "var(--text-primary)" }}>
+                      No achievements posted yet
+                    </p>
+                    <p className="text-xs">
+                      Share your first project, certification, or campus milestone!
+                    </p>
                     {(profile.is_self || profile.id === user?.id) && (
                       <button
                         type="button"
                         onClick={() => setShowCreate(true)}
-                        className="cc-btn-accent cc-pill-btn px-4 py-2 min-h-[40px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                        className="cc-btn-accent cc-pill-btn w-full sm:w-auto px-5 py-2.5 min-h-[42px] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <Plus size={14} />
-                        <span>Create Post</span>
+                        <span>Create a post</span>
                       </button>
                     )}
                   </div>

@@ -214,19 +214,14 @@ export default function ExplorePage() {
                               <button
                                 type="button"
                                 onClick={() => handleMessage(s.id)}
-                                className="px-3 py-1.5 max-md:min-h-[40px] rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer border"
-                                style={{
-                                  backgroundColor: "var(--accent-soft)",
-                                  color: "var(--accent-ink)",
-                                  borderColor: "var(--accent-border)",
-                                }}
+                                className="cc-btn-accent px-3.5 py-1.5 max-md:min-h-[38px] rounded-full text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                               >
                                 <MessageCircle size={13} />
                                 Chat
                               </button>
                               <Link
                                 to={`/profile/${s.username}`}
-                                className="p-2 max-md:min-h-[40px] max-md:min-w-[40px] flex items-center justify-center rounded-xl border transition-colors"
+                                className="px-3 py-1.5 max-md:min-h-[38px] flex items-center justify-center rounded-full border text-xs font-semibold transition-colors"
                                 style={{
                                   backgroundColor: "var(--surface-elevated)",
                                   borderColor: "var(--border)",
@@ -235,7 +230,8 @@ export default function ExplorePage() {
                                 title="View profile"
                                 aria-label={`View ${s.full_name}'s profile`}
                               >
-                                <ArrowRight size={14} />
+                                <span className="md:hidden">View</span>
+                                <ArrowRight size={14} className="hidden md:inline" />
                               </Link>
                             </>
                           ) : (

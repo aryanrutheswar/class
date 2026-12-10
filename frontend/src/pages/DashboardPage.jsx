@@ -78,36 +78,14 @@ export default function DashboardPage() {
 
   return (
     <Layout onCreateClick={() => setShowModal(true)}>
-      <div className="max-w-[630px] mx-auto space-y-3.5 md:space-y-6">
-        {/* Mobile Quick-Share Achievement Strip */}
-        <div
-          onClick={() => setShowModal(true)}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") setShowModal(true);
-          }}
-          className="md:hidden cc-card cc-no-pop p-3.5 rounded-2xl flex items-center gap-3 cursor-pointer active:scale-[0.99] transition-transform"
-        >
-          <Avatar name={user?.full_name || "You"} size="sm" highlight />
-          <span
-            className="flex-1 min-w-0 text-xs truncate"
-            style={{ color: "var(--text-secondary)" }}
-          >
-            Share an achievement, project, or win...
-          </span>
-          <span className="cc-btn-accent cc-pill-btn px-3.5 py-1.5 min-h-[36px] text-xs font-semibold shrink-0">
-            Post
-          </span>
-        </div>
-
-        {/* Campus Circle Ring Strip (Reference Image 1 & 2) */}
+      <div className="max-w-[630px] mx-auto space-y-4 md:space-y-6">
+        {/* Campus Circle Ring Strip (Reference Phone 1) */}
         <section className="space-y-2.5">
-          <div className="flex items-center justify-between px-1">
-            <h2 className="font-display font-bold text-sm">Campus Circle</h2>
+          <div className="flex items-center justify-between px-0.5">
+            <h2 className="font-display font-bold text-sm md:text-base">Campus Circle</h2>
             <Link
               to="/explore"
-              className="text-xs font-semibold hover:underline"
+              className="hidden md:inline text-xs font-semibold hover:underline"
               style={{ color: "var(--accent-ink)" }}
             >
               View all
@@ -116,7 +94,7 @@ export default function DashboardPage() {
 
           <div
             data-lenis-prevent
-            className="cc-card cc-no-pop p-4 md:p-3.5 rounded-2xl flex items-center gap-3.5 md:gap-4 overflow-x-auto no-scrollbar"
+            className="md:cc-card cc-no-pop md:p-3.5 md:rounded-2xl flex items-center gap-3.5 md:gap-4 overflow-x-auto no-scrollbar py-1"
           >
             {/* Share own achievement ring */}
             <button
@@ -162,15 +140,37 @@ export default function DashboardPage() {
                 </span>
               </Link>
             ))}
+
+            <Link
+              to="/explore"
+              className="md:hidden flex flex-col items-center justify-center gap-1.5 shrink-0"
+            >
+              <div
+                className="w-11 h-11 rounded-full border flex items-center justify-center text-[11px] font-semibold"
+                style={{
+                  borderColor: "var(--border)",
+                  backgroundColor: "var(--surface-elevated)",
+                  color: "var(--text-secondary)",
+                }}
+              >
+                All
+              </div>
+              <span
+                className="text-[11px]"
+                style={{ color: "var(--text-secondary)" }}
+              >
+                View all
+              </span>
+            </Link>
           </div>
         </section>
 
         {/* Feed Heading + Tabs + Filter */}
-        <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
-          <div className="flex items-center gap-3">
-            <h1 className="font-display font-bold text-lg">Feed</h1>
+        <div className="space-y-2.5 md:space-y-0 md:flex md:flex-row md:gap-3 md:items-center md:justify-between">
+          <div className="flex items-center justify-between md:justify-start gap-3">
+            <h1 className="font-display font-bold text-base md:text-lg">Feed</h1>
             <div
-              className="inline-flex p-1 rounded-full border"
+              className="inline-flex p-0.5 md:p-1 rounded-full border"
               style={{
                 backgroundColor: "var(--surface)",
                 borderColor: "var(--border)",
@@ -186,7 +186,7 @@ export default function DashboardPage() {
                     key={item.id}
                     type="button"
                     onClick={() => setTab(item.id)}
-                    className="px-3.5 py-1 max-md:min-h-[40px] rounded-full text-xs font-semibold cursor-pointer transition-colors"
+                    className="px-3 md:px-3.5 py-1 rounded-full text-xs font-semibold cursor-pointer transition-colors"
                     style={{
                       backgroundColor: active
                         ? "var(--accent-color)"
@@ -201,7 +201,7 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          <div className="relative flex-1 sm:max-w-[220px]">
+          <div className="relative w-full md:flex-1 md:max-w-[220px]">
             <Search
               size={14}
               className="absolute left-3.5 top-1/2 -translate-y-1/2"

@@ -103,10 +103,185 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
     .map((t) => t.trim())
     .filter(Boolean);
 
+  const mediaList = Array.isArray(post.media) ? post.media : [];
+  const imageMedia = mediaList.filter((m) => m.media_type === "image");
+  const videoMedia = mediaList.filter((m) => m.media_type === "video");
+  const firstThumb = imageMedia[0];
+  const firstVideo = videoMedia[0];
+  const formattedDate = new Date(post.created_at + "Z").toLocaleDateString(
+    undefined,
+    { month: "short", day: "numeric" }
+  );
+
   return (
-    <article className="cc-card overflow-hidden theme-transition max-md:rounded-2xl">
-      {/* Instagram-style Post Header */}
-      <div className="px-4 md:px-5 pt-4 pb-3 flex items-center justify-between gap-3">
+    <article className="cc-card overflow-hidden theme-transition rounded-2xl">
+      {/* Mobile Compact Card Layout (Reference Phones 1 & 4) */}
+      <div className="md:hidden p-4 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <span
+            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold"
+            style={{
+              backgroundColor: "var(--accent-soft)",
+              color: "var(--accent-ink)",
+              border: "1px solid var(--accent-border)",
+            }}
+          >
+            <Award size={11} />
+            {post.category}
+          </span>
+
+          <div className="flex items-center gap-1 shrink-0">
+            {isOwner && (
+              <button
+                type="button"
+                onClick={handleDelete}
+                className="p-1.5 rounded-lg cursor-pointer hover:text-rose-500"
+                style={{ color: "var(--text-muted)" }}
+                aria-label="Delete achievement"
+              >
+                <Trash2 size={14} />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleToggleBookmark}
+              className="p-1.5 rounded-lg cursor-pointer"
+              style={{
+                color: post.bookmarked_by_me
+                  ? "var(--accent-ink)"
+                  : "var(--text-muted)",
+              }}
+              aria-label="Bookmark post"
+            >
+              <Bookmark
+                size={16}
+                fill={post.bookmarked_by_me ? "currentColor" : "none"}
+              />
+            </button>
+          </div>
+        </div>
+
+        <h3 className="font-display font-bold text-base leading-snug">
+          {post.title}
+        </h3>
+
+        <Link
+          to={`/profile/${post.author.username}`}
+          className="flex items-center gap-2 min-w-0"
+        >
+          <Avatar name={post.author.full_name} size="xs" highlight />
+          <span className="text-xs font-medium truncate" style={{ color: "var(--text-secondary)" }}>
+            {post.author.full_name}
+            {post.author.major ? ` • ${post.author.major}` : ""}
+          </span>
+        </Link>
+
+        {(post.content || firstThumb || firstVideo) && (
+          <div className="flex items-start gap-3">
+            {post.content && (
+              <p
+                className="flex-1 min-w-0 text-xs leading-relaxed line-clamp-3 whitespace-pre-wrap"
+                style={{ color: "var(--text-secondary)" }}
+              >
+                {post.content}
+              </p>
+            )}
+
+            {firstThumb && !brokenMediaIds[firstThumb.id] && (
+              <button
+                type="button"
+                onClick={() => setLightboxIndex(0)}
+                className="w-16 h-16 rounded-xl overflow-hidden border shrink-0 cursor-pointer"
+                style={{
+                  borderColor: "var(--border)",
+                  backgroundColor: "var(--surface-elevated)",
+                }}
+              >
+                <img
+                  src={withMediaToken(firstThumb.url)}
+                  alt={firstThumb.original_filename}
+                  onError={() =>
+                    setBrokenMediaIds((p) => ({ ...p, [firstThumb.id]: true }))
+                  }
+                  className="w-full h-full object-cover"
+                />
+              </button>
+            )}
+          </div>
+        )}
+
+        {firstVideo && !brokenMediaIds[firstVideo.id] && (
+          <div
+            className="rounded-xl overflow-hidden border bg-black"
+            style={{ borderColor: "var(--border)" }}
+          >
+            <video
+              src={withMediaToken(firstVideo.url)}
+              controls
+              muted
+              playsInline
+              preload="metadata"
+              onError={() =>
+                setBrokenMediaIds((p) => ({ ...p, [firstVideo.id]: true }))
+              }
+              className="w-full max-h-56"
+            />
+          </div>
+        )}
+
+        <div
+          className="pt-2 border-t flex items-center justify-between gap-2"
+          style={{ borderColor: "var(--border)" }}
+        >
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={handleToggleLike}
+              className="inline-flex items-center gap-1 text-xs font-semibold cursor-pointer py-1"
+              style={{
+                color: post.liked_by_me
+                  ? "var(--accent-ink)"
+                  : "var(--text-secondary)",
+              }}
+              aria-label="Like post"
+            >
+              <Heart size={16} fill={post.liked_by_me ? "currentColor" : "none"} />
+              <span>{post.likes_count}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleToggleComments}
+              className="inline-flex items-center gap-1 text-xs font-semibold cursor-pointer py-1"
+              style={{
+                color: showComments
+                  ? "var(--accent-ink)"
+                  : "var(--text-secondary)",
+              }}
+              aria-label="Toggle comments"
+            >
+              <MessageSquare size={16} />
+              <span>{post.comments_count}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleShare}
+              className="inline-flex items-center gap-1 text-xs font-semibold cursor-pointer py-1"
+              style={{
+                color: copied ? "var(--accent-ink)" : "var(--text-secondary)",
+              }}
+              aria-label="Share post"
+            >
+              {copied ? <Check size={15} /> : <Share2 size={15} />}
+            </button>
+          </div>
+          <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+            {formattedDate}
+          </span>
+        </div>
+      </div>
+
+      {/* Desktop Post Header (unchanged) */}
+      <div className="hidden md:flex px-5 pt-4 pb-3 items-center justify-between gap-3">
         <Link
           to={`/profile/${post.author.username}`}
           className="flex items-center gap-3 min-w-0 group"
@@ -166,8 +341,8 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
         </div>
       </div>
 
-      {/* Achievement Body */}
-      <div className="px-4 md:px-5 pb-4 space-y-3">
+      {/* Desktop Achievement Body */}
+      <div className="hidden md:block px-5 pb-4 space-y-3">
         <div
           className="p-4 rounded-2xl border space-y-2"
           style={{
@@ -274,14 +449,6 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
                   )}
                 </div>
               ))}
-
-              {lightboxIndex !== null && (
-                <MediaLightbox
-                  items={images}
-                  initialIndex={lightboxIndex}
-                  onClose={() => setLightboxIndex(null)}
-                />
-              )}
             </div>
           );
         })()}
@@ -301,9 +468,17 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
         )}
       </div>
 
-      {/* Instagram-style Action Row */}
+      {lightboxIndex !== null && imageMedia.length > 0 && (
+        <MediaLightbox
+          items={imageMedia}
+          initialIndex={lightboxIndex}
+          onClose={() => setLightboxIndex(null)}
+        />
+      )}
+
+      {/* Desktop Action Row */}
       <div
-        className="px-4 md:px-5 py-2.5 md:py-3 border-t flex items-center justify-between gap-2"
+        className="hidden md:flex px-5 py-3 border-t items-center justify-between gap-2"
         style={{ borderColor: "var(--border)" }}
       >
         <div className="flex items-center gap-1.5 md:gap-2">

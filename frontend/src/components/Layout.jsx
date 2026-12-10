@@ -293,30 +293,16 @@ export default function Layout({
             borderColor: "var(--border)",
           }}
         >
-          <div className="w-full px-3.5 sm:px-8 lg:px-10 h-14 md:h-16 flex items-center justify-between gap-2 md:gap-3">
+          <div className="w-full px-4 sm:px-8 lg:px-10 h-14 md:h-16 flex items-center justify-between gap-2 md:gap-3">
             <Link to="/" className="flex md:hidden items-center shrink-0">
-              <ApolloLogo className="h-7 w-auto" />
+              <ApolloLogo className="h-8 w-auto" />
             </Link>
 
             <div className="hidden md:flex flex-1 min-w-0 justify-center lg:justify-start">
               <StudentSearchBar />
             </div>
 
-            <div className="flex items-center gap-1.5 md:gap-2.5 shrink-0">
-              <Link
-                to="/explore"
-                className="md:hidden w-9 h-9 rounded-full flex items-center justify-center transition-colors shrink-0"
-                style={{
-                  backgroundColor: "var(--surface)",
-                  color: "var(--text-primary)",
-                  border: "1px solid var(--border)",
-                }}
-                aria-label="Search"
-                title="Search"
-              >
-                <Search size={17} />
-              </Link>
-
+            <div className="flex items-center gap-2 md:gap-2.5 shrink-0">
               <Link
                 to="/notifications"
                 className="relative w-9 h-9 md:w-auto md:h-auto md:p-2 rounded-full flex items-center justify-center transition-colors shrink-0"
@@ -328,7 +314,7 @@ export default function Layout({
                 aria-label="Notifications"
                 title="Notifications"
               >
-                <Bell size={17} />
+                <Bell size={18} />
                 {unreadCount > 0 && (
                   <span
                     className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full text-[10px] font-bold flex items-center justify-center"
@@ -363,23 +349,9 @@ export default function Layout({
                 aria-label="Create a post"
                 title="Create a post"
               >
-                <Plus size={16} />
+                <Plus size={17} strokeWidth={2.5} />
                 <span className="hidden md:inline">Create a post</span>
               </button>
-
-              <Link
-                to="/settings"
-                className="md:hidden w-9 h-9 rounded-full flex items-center justify-center transition-colors shrink-0"
-                style={{
-                  backgroundColor: "var(--surface)",
-                  color: "var(--text-primary)",
-                  border: "1px solid var(--border)",
-                }}
-                aria-label="Settings"
-                title="Settings"
-              >
-                <Settings size={17} />
-              </Link>
 
               <button
                 type="button"
