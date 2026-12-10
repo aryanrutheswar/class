@@ -1,5 +1,8 @@
-from typing import List
+import asyncio
+from typing import Dict, List, Optional
+import anyio
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import SessionLocal, get_db
@@ -40,15 +43,10 @@ def _serialize_message(msg: Message) -> MessageResponse:
     )
 
 
-def _serialize_conversation(db: Session, conv: Conversation) -> ConversationResponse:
+def _serialize_conversation(
+    conv: Conversation, last_msg: Optional[Message] = None
+) -> ConversationResponse:
     members = [UserSummary.model_validate(m.user) for m in conv.members]
-    last_msg = (
-        db.query(Message)
-        .options(joinedload(Message.sender), joinedload(Message.media_assets))
-        .filter(Message.conversation_id == conv.id)
-        .order_by(Message.id.desc())
-        .first()
-    )
     return ConversationResponse(
         id=conv.id,
         name=conv.name,
@@ -65,8 +63,8 @@ def list_conversations(
     db: Session = Depends(get_db),
 ):
     conv_ids = [
-        cm.conversation_id
-        for cm in db.query(ConversationMember)
+        row[0]
+        for row in db.query(ConversationMember.conversation_id)
         .filter(ConversationMember.user_id == current_user.id)
         .all()
     ]
@@ -79,7 +77,26 @@ def list_conversations(
         .order_by(Conversation.id.desc())
         .all()
     )
-    return [_serialize_conversation(db, c) for c in convs]
+
+    # Batch-fetch the latest message per conversation in one query (eliminates N+1)
+    latest_id_rows = (
+        db.query(func.max(Message.id))
+        .filter(Message.conversation_id.in_(conv_ids))
+        .group_by(Message.conversation_id)
+        .all()
+    )
+    latest_ids = [row[0] for row in latest_id_rows if row[0] is not None]
+    last_by_conv: Dict[int, Message] = {}
+    if latest_ids:
+        latest_msgs = (
+            db.query(Message)
+            .options(joinedload(Message.sender), joinedload(Message.media_assets))
+            .filter(Message.id.in_(latest_ids))
+            .all()
+        )
+        last_by_conv = {m.conversation_id: m for m in latest_msgs}
+
+    return [_serialize_conversation(c, last_by_conv.get(c.id)) for c in convs]
 
 
 @router.post(
@@ -123,7 +140,14 @@ def create_conversation(
         for conv in my_convs:
             ids = {m.user_id for m in conv.members}
             if ids == {current_user.id, other_id}:
-                return _serialize_conversation(db, conv)
+                last_msg = (
+                    db.query(Message)
+                    .options(joinedload(Message.sender), joinedload(Message.media_assets))
+                    .filter(Message.conversation_id == conv.id)
+                    .order_by(Message.id.desc())
+                    .first()
+                )
+                return _serialize_conversation(conv, last_msg)
 
     conv_name = payload.name.strip() if payload.name else None
     if is_group and not conv_name:
@@ -147,7 +171,7 @@ def create_conversation(
         .filter(Conversation.id == conv.id)
         .first()
     )
-    return _serialize_conversation(db, loaded)
+    return _serialize_conversation(loaded, None)
 
 
 @router.get(
@@ -160,7 +184,7 @@ def get_messages(
     db: Session = Depends(get_db),
 ):
     membership = (
-        db.query(ConversationMember)
+        db.query(ConversationMember.id)
         .filter(
             ConversationMember.conversation_id == conversation_id,
             ConversationMember.user_id == current_user.id,
@@ -183,23 +207,18 @@ def get_messages(
     return [_serialize_message(m) for m in msgs]
 
 
-@router.post(
-    "/api/conversations/{conversation_id}/messages",
-    response_model=MessageResponse,
-    status_code=status.HTTP_201_CREATED,
-)
-async def send_message(
+def _persist_message_sync(
+    db: Session,
     conversation_id: int,
+    current_user: User,
     payload: MessageCreateRequest,
-    current_user: User = Depends(get_verified_user),
-    db: Session = Depends(get_db),
-):
-    members = (
-        db.query(ConversationMember)
+) -> tuple[List[int], MessageResponse]:
+    member_ids = [
+        row[0]
+        for row in db.query(ConversationMember.user_id)
         .filter(ConversationMember.conversation_id == conversation_id)
         .all()
-    )
-    member_ids = [m.user_id for m in members]
+    ]
     if current_user.id not in member_ids:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -282,21 +301,45 @@ async def send_message(
                 )
             )
     db.commit()
-    db.refresh(msg)
 
-    loaded = (
-        db.query(Message)
-        .options(joinedload(Message.sender), joinedload(Message.media_assets))
-        .filter(Message.id == msg.id)
-        .first()
+    # Build response directly from in-memory objects (avoids 2 extra SELECT round-trips)
+    serialized = MessageResponse(
+        id=msg.id,
+        conversation_id=msg.conversation_id,
+        sender_id=msg.sender_id,
+        sender=UserSummary.model_validate(current_user),
+        content=msg.content,
+        message_type=msg.message_type,
+        voice_duration_sec=msg.voice_duration_sec,
+        audio_data=msg.audio_data,
+        media=[serialize_media_asset(a) for a in assets],
+        created_at=msg.created_at,
     )
-    serialized = _serialize_message(loaded)
-    await ws_manager.broadcast_to_users(
-        member_ids,
-        {
-            "event": "new_message",
-            "message": serialized.model_dump(mode="json"),
-        },
+    return member_ids, serialized
+
+
+@router.post(
+    "/api/conversations/{conversation_id}/messages",
+    response_model=MessageResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def send_message(
+    conversation_id: int,
+    payload: MessageCreateRequest,
+    current_user: User = Depends(get_verified_user),
+    db: Session = Depends(get_db),
+):
+    member_ids, serialized = await anyio.to_thread.run_sync(
+        _persist_message_sync, db, conversation_id, current_user, payload
+    )
+    asyncio.create_task(
+        ws_manager.broadcast_to_users(
+            member_ids,
+            {
+                "event": "new_message",
+                "message": serialized.model_dump(mode="json"),
+            },
+        )
     )
     return serialized
 

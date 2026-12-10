@@ -4,6 +4,7 @@ import {
   AlertCircle,
   ArrowDown,
   ArrowLeft,
+  Check,
   Download,
   Image as ImageIcon,
   Loader2,
@@ -82,6 +83,141 @@ function VoiceBubble({ message, isMine }) {
   );
 }
 
+const MessageItem = React.memo(function MessageItem({
+  m,
+  isMine,
+  isGroup,
+  onOpenImage,
+  onRetry,
+}) {
+  const isSending = m._status === "sending";
+  const isFailed = m._status === "failed";
+  const timeLabel = new Date(
+    m.created_at.endsWith("Z") ? m.created_at : `${m.created_at}Z`
+  ).toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
+  return (
+    <div className={`flex flex-col ${isMine ? "items-end" : "items-start"}`}>
+      {!isMine && isGroup && (
+        <span
+          className="text-[11px] mb-1 px-1"
+          style={{ color: "var(--text-secondary)" }}
+        >
+          {m.sender?.full_name}
+        </span>
+      )}
+      <div
+        className="max-w-[80%] sm:max-w-[70%] px-3.5 py-2.5 rounded-2xl text-sm transition-opacity"
+        style={{
+          backgroundColor: isMine
+            ? "var(--accent-color)"
+            : "var(--surface-elevated)",
+          color: isMine ? "var(--accent-fg)" : "var(--text-primary)",
+          border: isFailed
+            ? "1px solid #f43f5e"
+            : isMine
+            ? "none"
+            : "1px solid var(--border)",
+          opacity: isSending ? 0.72 : 1,
+        }}
+      >
+        {m.message_type === "voice" ? (
+          <VoiceBubble message={m} isMine={isMine} />
+        ) : (
+          <div className="space-y-2">
+            {Array.isArray(m.media) && m.media.length > 0 && (
+              <div className="space-y-2">
+                {m.media.map((asset) =>
+                  asset.media_type === "image" ? (
+                    <div key={asset.id} className="relative group">
+                      <img
+                        src={withMediaToken(asset.url)}
+                        alt={asset.original_filename}
+                        onClick={() => onOpenImage(asset)}
+                        className="max-h-64 w-full rounded-xl object-cover cursor-pointer"
+                      />
+                      <a
+                        href={withMediaToken(asset.download_url)}
+                        download={asset.original_filename}
+                        title="Download image"
+                        aria-label="Download image"
+                        className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-black/65 text-white opacity-90 hover:opacity-100"
+                      >
+                        <Download size={13} />
+                      </a>
+                    </div>
+                  ) : (
+                    <div key={asset.id} className="space-y-1">
+                      <video
+                        src={withMediaToken(asset.url)}
+                        controls
+                        muted
+                        playsInline
+                        preload="metadata"
+                        className="max-h-64 w-full rounded-xl bg-black"
+                      />
+                      <a
+                        href={withMediaToken(asset.download_url)}
+                        download={asset.original_filename}
+                        className="inline-flex items-center gap-1 text-[11px] opacity-80 hover:opacity-100 underline"
+                      >
+                        <Download size={11} />
+                        Download video
+                      </a>
+                    </div>
+                  )
+                )}
+              </div>
+            )}
+            {m.content && (
+              <p className="whitespace-pre-wrap break-words">{m.content}</p>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="mt-1 px-1 inline-flex items-center gap-1.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
+        <span>{timeLabel}</span>
+        {isMine && !isSending && !isFailed && m.id > 0 && (
+          <span className="inline-flex items-center gap-0.5" title="Sent">
+            <Check size={10} />
+          </span>
+        )}
+      </div>
+
+      {isMine && isSending && (
+        <span
+          className="mt-0.5 inline-flex items-center gap-1 text-[10px]"
+          style={{ color: "var(--text-muted)" }}
+        >
+          <Loader2 size={10} className="animate-spin" />
+          Sending...
+        </span>
+      )}
+
+      {isMine && isFailed && (
+        <div className="mt-1 inline-flex items-center gap-2 text-[11px] text-rose-500">
+          <span className="inline-flex items-center gap-1">
+            <AlertCircle size={11} />
+            Failed to send
+          </span>
+          <button
+            type="button"
+            onClick={() => onRetry(m)}
+            className="inline-flex items-center gap-1 font-semibold underline cursor-pointer"
+          >
+            <RefreshCw size={10} />
+            Retry
+          </button>
+        </div>
+      )}
+    </div>
+  );
+});
+
 export default function MessagesPage() {
   const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -128,6 +264,7 @@ export default function MessagesPage() {
   const timerRef = useRef(null);
   const activeIdRef = useRef(activeId);
   activeIdRef.current = activeId;
+  const lastSyncRef = useRef(0);
 
   const updateConversationPreview = useCallback((msg) => {
     setConversations((prev) => {
@@ -161,6 +298,7 @@ export default function MessagesPage() {
 
   const loadConversations = useCallback(async () => {
     const list = await apiFetch("/api/conversations");
+    lastSyncRef.current = Date.now();
     setConversations(list);
     if (!activeIdRef.current && list.length > 0) {
       setActiveId(list[0].id);
@@ -175,6 +313,7 @@ export default function MessagesPage() {
       }
       try {
         const list = await apiFetch(`/api/conversations/${convId}/messages`);
+        lastSyncRef.current = Date.now();
         if (activeIdRef.current === convId && Array.isArray(list)) {
           mergeServerMessages(list);
         }
@@ -217,7 +356,9 @@ export default function MessagesPage() {
     if (forceScrollRef.current || isNearBottomRef.current) {
       forceScrollRef.current = false;
       setHasUnseenBelow(false);
-      endRef.current?.scrollIntoView({ behavior: "smooth" });
+      requestAnimationFrame(() => {
+        endRef.current?.scrollIntoView({ behavior: "smooth" });
+      });
     } else if (messages.length > 0) {
       setHasUnseenBelow(true);
     }
@@ -264,7 +405,11 @@ export default function MessagesPage() {
 
       setWsStatus(attempt === 0 ? "connecting" : "reconnecting");
       const protocol = window.location.protocol === "https:" ? "wss" : "ws";
-      const wsUrl = `${protocol}://${window.location.host}/ws/chat?token=${encodeURIComponent(token)}`;
+      const envWsBase = (import.meta.env.VITE_WS_BASE_URL || "").trim().replace(/\/$/, "");
+      const wsBase = envWsBase
+        ? envWsBase.replace(/^https:/i, "wss:").replace(/^http:/i, "ws:")
+        : `${protocol}://${window.location.host}`;
+      const wsUrl = `${wsBase}/ws/chat?token=${encodeURIComponent(token)}`;
       const ws = new WebSocket(wsUrl);
       wsRef.current = ws;
 
@@ -276,10 +421,12 @@ export default function MessagesPage() {
         attempt = 0;
         setWsStatus("live");
 
-        // Fetch any missed messages after connecting or reconnecting
-        loadConversations().catch(() => {});
-        if (activeIdRef.current) {
-          loadActiveMessages(activeIdRef.current);
+        // Fetch missed messages only on reconnect or if not recently synced
+        if (Date.now() - lastSyncRef.current > 2000) {
+          loadConversations().catch(() => {});
+          if (activeIdRef.current) {
+            loadActiveMessages(activeIdRef.current);
+          }
         }
 
         clearInterval(heartbeatTimer);
@@ -361,15 +508,16 @@ export default function MessagesPage() {
     };
   }, [loadActiveMessages, loadConversations, updateConversationPreview, user?.id]);
 
-  // Fallback sync only while WebSocket is not live (e.g., temporary disconnect or serverless host)
+  // Fallback sync only while WebSocket is not live and tab is visible
   useEffect(() => {
     if (wsStatus === "live") return;
     const timer = setInterval(() => {
+      if (document.visibilityState !== "visible") return;
       loadConversations().catch(() => {});
       if (activeIdRef.current) {
         loadActiveMessages(activeIdRef.current);
       }
-    }, 3000);
+    }, 1500);
     return () => clearInterval(timer);
   }, [wsStatus, loadConversations, loadActiveMessages]);
 
@@ -859,145 +1007,19 @@ export default function MessagesPage() {
                 data-lenis-prevent
                 className="flex-1 overflow-y-auto p-4 space-y-3"
               >
-                {messages.map((m) => {
-                  const isMine = m.sender_id === user?.id;
-                  const isSending = m._status === "sending";
-                  const isFailed = m._status === "failed";
-                  return (
-                    <div
-                      key={m.id}
-                      className={`flex flex-col ${
-                        isMine ? "items-end" : "items-start"
-                      }`}
-                    >
-                      {!isMine && activeConversation.is_group && (
-                        <span
-                          className="text-[11px] mb-1 px-1"
-                          style={{ color: "var(--text-secondary)" }}
-                        >
-                          {m.sender?.full_name}
-                        </span>
-                      )}
-                      <div
-                        className="max-w-[80%] sm:max-w-[70%] px-3.5 py-2.5 rounded-2xl text-sm transition-opacity"
-                        style={{
-                          backgroundColor: isMine
-                            ? "var(--accent-color)"
-                            : "var(--surface-elevated)",
-                          color: isMine
-                            ? "var(--accent-fg)"
-                            : "var(--text-primary)",
-                          border: isFailed
-                            ? "1px solid #f43f5e"
-                            : isMine
-                            ? "none"
-                            : "1px solid var(--border)",
-                          opacity: isSending ? 0.72 : 1,
-                        }}
-                      >
-                        {m.message_type === "voice" ? (
-                          <VoiceBubble message={m} isMine={isMine} />
-                        ) : (
-                          <div className="space-y-2">
-                            {Array.isArray(m.media) && m.media.length > 0 && (
-                              <div className="space-y-2">
-                                {m.media.map((asset) =>
-                                  asset.media_type === "image" ? (
-                                    <div key={asset.id} className="relative group">
-                                      <img
-                                        src={withMediaToken(asset.url)}
-                                        alt={asset.original_filename}
-                                        onClick={() => {
-                                          setLightboxItems([asset]);
-                                          setLightboxOpen(true);
-                                        }}
-                                        className="max-h-64 w-full rounded-xl object-cover cursor-pointer"
-                                      />
-                                      <a
-                                        href={withMediaToken(asset.download_url)}
-                                        download={asset.original_filename}
-                                        title="Download image"
-                                        aria-label="Download image"
-                                        className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-black/65 text-white opacity-90 hover:opacity-100"
-                                      >
-                                        <Download size={13} />
-                                      </a>
-                                    </div>
-                                  ) : (
-                                    <div key={asset.id} className="space-y-1">
-                                      <video
-                                        src={withMediaToken(asset.url)}
-                                        controls
-                                        muted
-                                        playsInline
-                                        preload="metadata"
-                                        className="max-h-64 w-full rounded-xl bg-black"
-                                      />
-                                      <a
-                                        href={withMediaToken(asset.download_url)}
-                                        download={asset.original_filename}
-                                        className="inline-flex items-center gap-1 text-[11px] opacity-80 hover:opacity-100 underline"
-                                      >
-                                        <Download size={11} />
-                                        Download video
-                                      </a>
-                                    </div>
-                                  )
-                                )}
-                              </div>
-                            )}
-                            {m.content && (
-                              <p className="whitespace-pre-wrap break-words">
-                                {m.content}
-                              </p>
-                            )}
-                          </div>
-                        )}
-                      </div>
-
-                      <span
-                        className="mt-1 text-[10px] px-1"
-                        style={{ color: "var(--text-muted)" }}
-                      >
-                        {new Date(
-                          m.created_at.endsWith("Z")
-                            ? m.created_at
-                            : `${m.created_at}Z`
-                        ).toLocaleTimeString([], {
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
-                      </span>
-
-                      {isMine && isSending && (
-                        <span
-                          className="mt-1 inline-flex items-center gap-1 text-[10px]"
-                          style={{ color: "var(--text-muted)" }}
-                        >
-                          <Loader2 size={10} className="animate-spin" />
-                          Sending...
-                        </span>
-                      )}
-
-                      {isMine && isFailed && (
-                        <div className="mt-1 inline-flex items-center gap-2 text-[11px] text-rose-500">
-                          <span className="inline-flex items-center gap-1">
-                            <AlertCircle size={11} />
-                            Failed to send
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => handleRetryMessage(m)}
-                            className="inline-flex items-center gap-1 font-semibold underline cursor-pointer"
-                          >
-                            <RefreshCw size={10} />
-                            Retry
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
+                {messages.map((m) => (
+                  <MessageItem
+                    key={m.id}
+                    m={m}
+                    isMine={m.sender_id === user?.id}
+                    isGroup={activeConversation.is_group}
+                    onOpenImage={(asset) => {
+                      setLightboxItems([asset]);
+                      setLightboxOpen(true);
+                    }}
+                    onRetry={handleRetryMessage}
+                  />
+                ))}
                 <div ref={endRef} />
               </div>
 

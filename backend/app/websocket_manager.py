@@ -1,3 +1,4 @@
+import asyncio
 from collections import defaultdict
 from typing import Dict, List
 from fastapi import WebSocket
@@ -22,18 +23,25 @@ class ConnectionManager:
 
     async def send_to_user(self, user_id: int, payload: dict) -> None:
         conns = list(self.user_connections.get(user_id, []))
-        dead: List[WebSocket] = []
-        for ws in conns:
+        if not conns:
+            return
+
+        async def _send_one(ws: WebSocket) -> None:
             try:
                 await ws.send_json(payload)
             except Exception:
-                dead.append(ws)
-        for ws in dead:
-            self.disconnect(user_id, ws)
+                self.disconnect(user_id, ws)
+
+        await asyncio.gather(*(_send_one(ws) for ws in conns))
 
     async def broadcast_to_users(self, user_ids: List[int], payload: dict) -> None:
-        for uid in set(user_ids):
-            await self.send_to_user(uid, payload)
+        unique_ids = set(user_ids)
+        if not unique_ids:
+            return
+        await asyncio.gather(
+            *(self.send_to_user(uid, payload) for uid in unique_ids),
+            return_exceptions=True,
+        )
 
 
 ws_manager = ConnectionManager()
