@@ -20,7 +20,7 @@ import { apiFetch } from "../utils/api";
 
 export default function ProfilePage() {
   const { username } = useParams();
-  const { user, refreshMe } = useAuth();
+  const { user, refreshMe, logout } = useAuth();
   const navigate = useNavigate();
 
   const [profile, setProfile] = useState(null);
@@ -138,18 +138,41 @@ export default function ProfilePage() {
                 </span>
                 <div className="flex items-center gap-2">
                   {(profile.is_self || profile.id === user?.id) && (
-                    <Link
-                      to="/settings"
-                      className="w-9 h-9 rounded-full flex items-center justify-center border"
-                      style={{
-                        backgroundColor: "var(--surface)",
-                        borderColor: "var(--border)",
-                        color: "var(--text-primary)",
-                      }}
-                      aria-label="Settings"
-                    >
-                      <Settings size={16} />
-                    </Link>
+                    <>
+                      <Link
+                        to="/settings"
+                        className="w-9 h-9 rounded-full flex items-center justify-center border"
+                        style={{
+                          backgroundColor: "var(--surface)",
+                          borderColor: "var(--border)",
+                          color: "var(--text-primary)",
+                        }}
+                        aria-label="Settings"
+                        title="Settings"
+                      >
+                        <Settings size={16} />
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await logout();
+                          navigate("/login");
+                        }}
+                        className="w-9 h-9 p-0.5 rounded-full border flex items-center justify-center cursor-pointer transition-transform active:scale-95"
+                        style={{
+                          backgroundColor: "var(--surface)",
+                          borderColor: "var(--accent-color)",
+                        }}
+                        aria-label="Log out"
+                        title="Log out"
+                      >
+                        <img
+                          src="/logout-icon.png"
+                          alt="Logout"
+                          className="w-full h-full rounded-full object-cover"
+                        />
+                      </button>
+                    </>
                   )}
                 </div>
               </div>

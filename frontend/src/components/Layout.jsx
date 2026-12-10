@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Link, NavLink, useNavigate } from "react-router-dom";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   Bell,
   Bookmark,
@@ -25,6 +25,8 @@ export default function Layout({
 }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const isFeedPage = location.pathname === "/";
   const [unreadCount, setUnreadCount] = useState(0);
   const [unreadMsgCount, setUnreadMsgCount] = useState(0);
   const [myStats, setMyStats] = useState({
@@ -286,7 +288,7 @@ export default function Layout({
         {/* Top Bar (Search Pill + Bell + Messages + Create a post Pill CTA) */}
         <header
           className={`${
-            hideMobileChrome ? "hidden md:block" : "block"
+            hideMobileChrome || !isFeedPage ? "hidden md:block" : "block"
           } sticky top-0 z-40 backdrop-blur-md border-b theme-transition pt-[env(safe-area-inset-top)]`}
           style={{
             backgroundColor: "color-mix(in srgb, var(--background) 96%, transparent)",
