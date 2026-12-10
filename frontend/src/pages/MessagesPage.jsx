@@ -89,6 +89,9 @@ export default function MessagesPage() {
   const [recording, setRecording] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [voiceError, setVoiceError] = useState("");
+  const [sendError, setSendError] = useState("");
+  const [sending, setSending] = useState(false);
+  const [wsConnected, setWsConnected] = useState(false);
 
   const wsRef = useRef(null);
   const endRef = useRef(null);
@@ -118,13 +121,43 @@ export default function MessagesPage() {
     }
   }, [searchParams]);
 
-  useEffect(() => {
-    if (!activeId) {
+  const loadActiveMessages = useCallback(async (convId) => {
+    if (!convId) {
       setMessages([]);
       return;
     }
-    apiFetch(`/api/conversations/${activeId}/messages`).then(setMessages);
-  }, [activeId]);
+    try {
+      const list = await apiFetch(`/api/conversations/${convId}/messages`);
+      if (activeIdRef.current === convId && Array.isArray(list)) {
+        setMessages((prev) => {
+          if (
+            prev.length === list.length &&
+            prev[prev.length - 1]?.id === list[list.length - 1]?.id
+          ) {
+            return prev;
+          }
+          return list;
+        });
+      }
+    } catch {
+      // Ignore transient poll errors
+    }
+  }, []);
+
+  useEffect(() => {
+    loadActiveMessages(activeId);
+  }, [activeId, loadActiveMessages]);
+
+  // Polling fallback for serverless environments (e.g. Vercel) where WebSockets are not persistent
+  useEffect(() => {
+    const timer = setInterval(() => {
+      loadConversations().catch(() => {});
+      if (activeIdRef.current) {
+        loadActiveMessages(activeIdRef.current);
+      }
+    }, 2500);
+    return () => clearInterval(timer);
+  }, [loadConversations, loadActiveMessages]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -138,6 +171,9 @@ export default function MessagesPage() {
     const wsUrl = `${protocol}://${window.location.host}/ws/chat?token=${encodeURIComponent(token)}`;
     const ws = new WebSocket(wsUrl);
     wsRef.current = ws;
+    ws.onopen = () => setWsConnected(true);
+    ws.onclose = () => setWsConnected(false);
+    ws.onerror = () => setWsConnected(false);
 
     ws.onmessage = (event) => {
       try {
@@ -171,6 +207,7 @@ export default function MessagesPage() {
     };
 
     return () => {
+      setWsConnected(false);
       ws.close();
     };
   }, [loadConversations]);
@@ -189,17 +226,43 @@ export default function MessagesPage() {
 
   const handleSendText = async (e) => {
     e.preventDefault();
-    if (!activeId || !text.trim()) return;
+    if (!activeId || !text.trim() || sending) return;
     const content = text.trim();
+    const tempId = -Date.now();
+    const optimistic = {
+      id: tempId,
+      conversation_id: activeId,
+      sender_id: user?.id,
+      sender: user,
+      content,
+      message_type: "text",
+      voice_duration_sec: null,
+      audio_data: null,
+      created_at: new Date().toISOString().replace("Z", ""),
+    };
+    setSendError("");
     setText("");
-    const created = await apiFetch(`/api/conversations/${activeId}/messages`, {
-      method: "POST",
-      body: JSON.stringify({ content, message_type: "text" }),
-    });
-    setMessages((prev) =>
-      prev.some((m) => m.id === created.id) ? prev : [...prev, created]
-    );
-    loadConversations();
+    setSending(true);
+    setMessages((prev) => [...prev, optimistic]);
+    try {
+      const created = await apiFetch(`/api/conversations/${activeId}/messages`, {
+        method: "POST",
+        body: JSON.stringify({ content, message_type: "text" }),
+      });
+      setMessages((prev) => {
+        const withoutTemp = prev.filter((m) => m.id !== tempId);
+        return withoutTemp.some((m) => m.id === created.id)
+          ? withoutTemp
+          : [...withoutTemp, created];
+      });
+      loadConversations();
+    } catch (err) {
+      setMessages((prev) => prev.filter((m) => m.id !== tempId));
+      setText(content);
+      setSendError(err.message || "Failed to send message");
+    } finally {
+      setSending(false);
+    }
   };
 
   const handleTyping = (val) => {
@@ -420,9 +483,9 @@ export default function MessagesPage() {
                           Typing...
                         </span>
                       ) : activeConversation.is_group ? (
-                        `${activeConversation.members.length} participants`
+                        `${activeConversation.members.length} participants • ${wsConnected ? "Live" : "Auto-sync"}`
                       ) : (
-                        "Real-time WebSocket chat"
+                        wsConnected ? "Real-time WebSocket chat" : "Auto-sync chat"
                       )}
                     </div>
                   </div>
@@ -475,9 +538,9 @@ export default function MessagesPage() {
                 <div ref={endRef} />
               </div>
 
-              {voiceError && (
+              {(voiceError || sendError) && (
                 <div className="px-4 pb-1 text-xs text-rose-400">
-                  {voiceError}
+                  {voiceError || sendError}
                 </div>
               )}
 
