@@ -173,13 +173,31 @@ def test_social_features_chat_and_websocket(client: TestClient):
     assert conv_res.status_code == 201
     conv_id = conv_res.json()["id"]
 
-    with client.websocket_connect(f"/ws/chat?token={s2['token']}") as ws:
+    with client.websocket_connect(f"/ws/chat?token={s1['token']}") as ws1, client.websocket_connect(
+        f"/ws/chat?token={s2['token']}"
+    ) as ws2:
         send_res = client.post(
             f"/api/conversations/{conv_id}/messages",
             json={"content": "Hey, great project!", "message_type": "text"},
             headers=h1,
         )
         assert send_res.status_code == 201
-        ws_event = ws.receive_json()
-        assert ws_event["event"] == "new_message"
-        assert ws_event["message"]["content"] == "Hey, great project!"
+        ev1 = ws1.receive_json()
+        ev2 = ws2.receive_json()
+        assert ev1["event"] == "new_message"
+        assert ev2["event"] == "new_message"
+        assert ev1["message"]["content"] == "Hey, great project!"
+        assert ev2["message"]["content"] == "Hey, great project!"
+
+        reply_res = client.post(
+            f"/api/conversations/{conv_id}/messages",
+            json={"content": "Thanks! Let's team up.", "message_type": "text"},
+            headers=h2,
+        )
+        assert reply_res.status_code == 201
+        rev1 = ws1.receive_json()
+        rev2 = ws2.receive_json()
+        assert rev1["event"] == "new_message"
+        assert rev2["event"] == "new_message"
+        assert rev1["message"]["content"] == "Thanks! Let's team up."
+        assert rev2["message"]["content"] == "Thanks! Let's team up."

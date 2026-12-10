@@ -1,10 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
+  AlertCircle,
+  ArrowDown,
+  Loader2,
   Mic,
   Pause,
   Play,
   Plus,
+  RefreshCw,
   Send,
   Square,
   Users,
@@ -80,6 +84,7 @@ export default function MessagesPage() {
     return param ? parseInt(param, 10) : null;
   });
   const [messages, setMessages] = useState([]);
+  const [unreadCounts, setUnreadCounts] = useState({});
   const [text, setText] = useState("");
   const [typingUsers, setTypingUsers] = useState({});
   const [showNewModal, setShowNewModal] = useState(false);
@@ -90,16 +95,49 @@ export default function MessagesPage() {
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [voiceError, setVoiceError] = useState("");
   const [sendError, setSendError] = useState("");
-  const [sending, setSending] = useState(false);
-  const [wsConnected, setWsConnected] = useState(false);
+  const [wsStatus, setWsStatus] = useState("connecting");
+  const [hasUnseenBelow, setHasUnseenBelow] = useState(false);
 
   const wsRef = useRef(null);
   const endRef = useRef(null);
+  const scrollBoxRef = useRef(null);
+  const isNearBottomRef = useRef(true);
+  const forceScrollRef = useRef(false);
   const recorderRef = useRef(null);
   const chunksRef = useRef([]);
   const timerRef = useRef(null);
   const activeIdRef = useRef(activeId);
   activeIdRef.current = activeId;
+
+  const updateConversationPreview = useCallback((msg) => {
+    setConversations((prev) => {
+      const idx = prev.findIndex((c) => c.id === msg.conversation_id);
+      if (idx === -1) return prev;
+      const updated = { ...prev[idx], last_message: msg };
+      const rest = prev.filter((_, i) => i !== idx);
+      return [updated, ...rest];
+    });
+  }, []);
+
+  const mergeServerMessages = useCallback((serverList) => {
+    setMessages((prev) => {
+      const pendingLocal = prev.filter(
+        (m) => m.id < 0 && (m._status === "sending" || m._status === "failed")
+      );
+      const serverIds = new Set(serverList.map((m) => m.id));
+      const dedupedPending = pendingLocal.filter((p) => !serverIds.has(p.id));
+      const merged = [...serverList, ...dedupedPending];
+
+      if (
+        prev.length === merged.length &&
+        prev[prev.length - 1]?.id === merged[merged.length - 1]?.id &&
+        prev[prev.length - 1]?._status === merged[merged.length - 1]?._status
+      ) {
+        return prev;
+      }
+      return merged;
+    });
+  }, []);
 
   const loadConversations = useCallback(async () => {
     const list = await apiFetch("/api/conversations");
@@ -108,6 +146,24 @@ export default function MessagesPage() {
       setActiveId(list[0].id);
     }
   }, []);
+
+  const loadActiveMessages = useCallback(
+    async (convId) => {
+      if (!convId) {
+        setMessages([]);
+        return;
+      }
+      try {
+        const list = await apiFetch(`/api/conversations/${convId}/messages`);
+        if (activeIdRef.current === convId && Array.isArray(list)) {
+          mergeServerMessages(list);
+        }
+      } catch {
+        // Ignore transient sync errors
+      }
+    },
+    [mergeServerMessages]
+  );
 
   useEffect(() => {
     loadConversations();
@@ -121,96 +177,181 @@ export default function MessagesPage() {
     }
   }, [searchParams]);
 
-  const loadActiveMessages = useCallback(async (convId) => {
-    if (!convId) {
-      setMessages([]);
-      return;
-    }
-    try {
-      const list = await apiFetch(`/api/conversations/${convId}/messages`);
-      if (activeIdRef.current === convId && Array.isArray(list)) {
-        setMessages((prev) => {
-          if (
-            prev.length === list.length &&
-            prev[prev.length - 1]?.id === list[list.length - 1]?.id
-          ) {
-            return prev;
-          }
-          return list;
-        });
-      }
-    } catch {
-      // Ignore transient poll errors
-    }
-  }, []);
-
   useEffect(() => {
+    forceScrollRef.current = true;
+    isNearBottomRef.current = true;
+    setHasUnseenBelow(false);
+    if (activeId) {
+      setUnreadCounts((prev) => {
+        if (!prev[activeId]) return prev;
+        const next = { ...prev };
+        delete next[activeId];
+        return next;
+      });
+    }
     loadActiveMessages(activeId);
   }, [activeId, loadActiveMessages]);
 
-  // Polling fallback for serverless environments (e.g. Vercel) where WebSockets are not persistent
+  // Smart auto-scroll: only scroll when near bottom or user just sent/switched chat
   useEffect(() => {
+    if (forceScrollRef.current || isNearBottomRef.current) {
+      forceScrollRef.current = false;
+      setHasUnseenBelow(false);
+      endRef.current?.scrollIntoView({ behavior: "smooth" });
+    } else if (messages.length > 0) {
+      setHasUnseenBelow(true);
+    }
+  }, [messages]);
+
+  const handleScrollMessages = () => {
+    const box = scrollBoxRef.current;
+    if (!box) return;
+    const distanceFromBottom = box.scrollHeight - box.scrollTop - box.clientHeight;
+    const nearBottom = distanceFromBottom < 120;
+    isNearBottomRef.current = nearBottom;
+    if (nearBottom) {
+      setHasUnseenBelow(false);
+    }
+  };
+
+  const scrollToBottom = () => {
+    forceScrollRef.current = true;
+    setHasUnseenBelow(false);
+    endRef.current?.scrollIntoView({ behavior: "smooth" });
+  };
+
+  // WebSocket connection with automatic exponential-backoff reconnect & heartbeat
+  useEffect(() => {
+    const token = getStoredToken();
+    if (!token) return;
+
+    let disposed = false;
+    let reconnectTimer = null;
+    let heartbeatTimer = null;
+    let attempt = 0;
+
+    const connect = () => {
+      if (disposed) return;
+
+      // Prevent duplicate sockets
+      if (
+        wsRef.current &&
+        (wsRef.current.readyState === WebSocket.OPEN ||
+          wsRef.current.readyState === WebSocket.CONNECTING)
+      ) {
+        return;
+      }
+
+      setWsStatus(attempt === 0 ? "connecting" : "reconnecting");
+      const protocol = window.location.protocol === "https:" ? "wss" : "ws";
+      const wsUrl = `${protocol}://${window.location.host}/ws/chat?token=${encodeURIComponent(token)}`;
+      const ws = new WebSocket(wsUrl);
+      wsRef.current = ws;
+
+      ws.onopen = () => {
+        if (disposed) {
+          ws.close();
+          return;
+        }
+        attempt = 0;
+        setWsStatus("live");
+
+        // Fetch any missed messages after connecting or reconnecting
+        loadConversations().catch(() => {});
+        if (activeIdRef.current) {
+          loadActiveMessages(activeIdRef.current);
+        }
+
+        clearInterval(heartbeatTimer);
+        heartbeatTimer = setInterval(() => {
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ event: "ping" }));
+          }
+        }, 25000);
+      };
+
+      ws.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          if (data.event === "new_message" && data.message) {
+            const msg = data.message;
+            updateConversationPreview(msg);
+
+            if (msg.conversation_id === activeIdRef.current) {
+              setMessages((prev) =>
+                prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]
+              );
+            } else if (msg.sender_id !== user?.id) {
+              setUnreadCounts((prev) => ({
+                ...prev,
+                [msg.conversation_id]: (prev[msg.conversation_id] || 0) + 1,
+              }));
+            }
+          } else if (
+            data.event === "typing" &&
+            data.conversation_id === activeIdRef.current
+          ) {
+            setTypingUsers((prev) => ({
+              ...prev,
+              [data.user_id]: Date.now(),
+            }));
+            setTimeout(() => {
+              setTypingUsers((prev) => {
+                const next = { ...prev };
+                if (Date.now() - (next[data.user_id] || 0) >= 2200) {
+                  delete next[data.user_id];
+                }
+                return next;
+              });
+            }, 2400);
+          }
+        } catch {
+          // Ignore malformed packets
+        }
+      };
+
+      ws.onclose = () => {
+        clearInterval(heartbeatTimer);
+        if (wsRef.current === ws) {
+          wsRef.current = null;
+        }
+        if (disposed) return;
+        setWsStatus("reconnecting");
+        const delayMs = Math.min(15000, 1000 * Math.pow(2, attempt));
+        attempt += 1;
+        reconnectTimer = setTimeout(connect, delayMs);
+      };
+
+      ws.onerror = () => {
+        ws.close();
+      };
+    };
+
+    connect();
+
+    return () => {
+      disposed = true;
+      clearTimeout(reconnectTimer);
+      clearInterval(heartbeatTimer);
+      if (wsRef.current) {
+        wsRef.current.close();
+        wsRef.current = null;
+      }
+      setWsStatus("disconnected");
+    };
+  }, [loadActiveMessages, loadConversations, updateConversationPreview, user?.id]);
+
+  // Fallback sync only while WebSocket is not live (e.g., temporary disconnect or serverless host)
+  useEffect(() => {
+    if (wsStatus === "live") return;
     const timer = setInterval(() => {
       loadConversations().catch(() => {});
       if (activeIdRef.current) {
         loadActiveMessages(activeIdRef.current);
       }
-    }, 2500);
+    }, 3000);
     return () => clearInterval(timer);
-  }, [loadConversations, loadActiveMessages]);
-
-  useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
-
-  // WebSocket connection
-  useEffect(() => {
-    const token = getStoredToken();
-    if (!token) return;
-    const protocol = window.location.protocol === "https:" ? "wss" : "ws";
-    const wsUrl = `${protocol}://${window.location.host}/ws/chat?token=${encodeURIComponent(token)}`;
-    const ws = new WebSocket(wsUrl);
-    wsRef.current = ws;
-    ws.onopen = () => setWsConnected(true);
-    ws.onclose = () => setWsConnected(false);
-    ws.onerror = () => setWsConnected(false);
-
-    ws.onmessage = (event) => {
-      try {
-        const data = JSON.parse(event.data);
-        if (data.event === "new_message" && data.message) {
-          const msg = data.message;
-          if (msg.conversation_id === activeIdRef.current) {
-            setMessages((prev) =>
-              prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]
-            );
-          }
-          loadConversations();
-        } else if (data.event === "typing" && data.conversation_id === activeIdRef.current) {
-          setTypingUsers((prev) => ({
-            ...prev,
-            [data.user_id]: Date.now(),
-          }));
-          setTimeout(() => {
-            setTypingUsers((prev) => {
-              const next = { ...prev };
-              if (Date.now() - (next[data.user_id] || 0) >= 2200) {
-                delete next[data.user_id];
-              }
-              return next;
-            });
-          }, 2400);
-        }
-      } catch {
-        // Ignore malformed packets
-      }
-    };
-
-    return () => {
-      setWsConnected(false);
-      ws.close();
-    };
-  }, [loadConversations]);
+  }, [wsStatus, loadConversations, loadActiveMessages]);
 
   const activeConversation = useMemo(
     () => conversations.find((c) => c.id === activeId) || null,
@@ -224,14 +365,11 @@ export default function MessagesPage() {
     return other ? other.full_name : "Direct Message";
   };
 
-  const handleSendText = async (e) => {
-    e.preventDefault();
-    if (!activeId || !text.trim() || sending) return;
-    const content = text.trim();
-    const tempId = -Date.now();
+  const dispatchTextMessage = async (convId, content, existingTempId = null) => {
+    const tempId = existingTempId ?? -Date.now() - Math.floor(Math.random() * 1000);
     const optimistic = {
       id: tempId,
-      conversation_id: activeId,
+      conversation_id: convId,
       sender_id: user?.id,
       sender: user,
       content,
@@ -239,13 +377,20 @@ export default function MessagesPage() {
       voice_duration_sec: null,
       audio_data: null,
       created_at: new Date().toISOString().replace("Z", ""),
+      _status: "sending",
     };
+
     setSendError("");
-    setText("");
-    setSending(true);
-    setMessages((prev) => [...prev, optimistic]);
+    forceScrollRef.current = true;
+    setMessages((prev) =>
+      existingTempId
+        ? prev.map((m) => (m.id === tempId ? optimistic : m))
+        : [...prev, optimistic]
+    );
+    updateConversationPreview(optimistic);
+
     try {
-      const created = await apiFetch(`/api/conversations/${activeId}/messages`, {
+      const created = await apiFetch(`/api/conversations/${convId}/messages`, {
         method: "POST",
         body: JSON.stringify({ content, message_type: "text" }),
       });
@@ -255,14 +400,33 @@ export default function MessagesPage() {
           ? withoutTemp
           : [...withoutTemp, created];
       });
-      loadConversations();
+      updateConversationPreview(created);
     } catch (err) {
-      setMessages((prev) => prev.filter((m) => m.id !== tempId));
-      setText(content);
-      setSendError(err.message || "Failed to send message");
-    } finally {
-      setSending(false);
+      const errMsg = err.message || "Failed to send message";
+      setSendError(errMsg);
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === tempId ? { ...m, _status: "failed", _error: errMsg } : m
+        )
+      );
     }
+  };
+
+  const handleSendText = async (e) => {
+    e.preventDefault();
+    if (!activeId || !text.trim()) return;
+    const content = text.trim();
+    setText("");
+    await dispatchTextMessage(activeId, content);
+  };
+
+  const handleRetryMessage = async (failedMsg) => {
+    if (!failedMsg) return;
+    await dispatchTextMessage(
+      failedMsg.conversation_id,
+      failedMsg.content,
+      failedMsg.id
+    );
   };
 
   const handleTyping = (val) => {
@@ -322,6 +486,7 @@ export default function MessagesPage() {
         const reader = new FileReader();
         reader.onloadend = async () => {
           if (!activeIdRef.current) return;
+          forceScrollRef.current = true;
           const created = await apiFetch(
             `/api/conversations/${activeIdRef.current}/messages`,
             {
@@ -337,7 +502,7 @@ export default function MessagesPage() {
           setMessages((prev) =>
             prev.some((m) => m.id === created.id) ? prev : [...prev, created]
           );
-          loadConversations();
+          updateConversationPreview(created);
         };
         reader.readAsDataURL(blob);
       };
@@ -359,6 +524,13 @@ export default function MessagesPage() {
       setRecording(false);
     }
   };
+
+  const statusLabel =
+    wsStatus === "live"
+      ? "Live"
+      : wsStatus === "reconnecting"
+      ? "Reconnecting..."
+      : "Connecting...";
 
   return (
     <Layout showRightSidebar={false}>
@@ -391,6 +563,7 @@ export default function MessagesPage() {
             ) : (
               conversations.map((conv) => {
                 const active = conv.id === activeId;
+                const unread = unreadCounts[conv.id] || 0;
                 return (
                   <button
                     key={conv.id}
@@ -417,16 +590,32 @@ export default function MessagesPage() {
                         <span className="text-sm font-semibold truncate">
                           {getConversationTitle(conv)}
                         </span>
-                        {conv.is_group && (
-                          <Users
-                            size={12}
-                            style={{ color: "var(--accent-ink)" }}
-                          />
-                        )}
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {unread > 0 && (
+                            <span
+                              className="px-1.5 py-0.5 rounded-full text-[10px] font-bold"
+                              style={{
+                                backgroundColor: "var(--accent-color)",
+                                color: "var(--accent-fg)",
+                              }}
+                            >
+                              {unread}
+                            </span>
+                          )}
+                          {conv.is_group && (
+                            <Users
+                              size={12}
+                              style={{ color: "var(--accent-ink)" }}
+                            />
+                          )}
+                        </div>
                       </div>
                       <p
                         className="text-xs truncate"
-                        style={{ color: "var(--text-secondary)" }}
+                        style={{
+                          color: unread > 0 ? "var(--text-primary)" : "var(--text-secondary)",
+                          fontWeight: unread > 0 ? 600 : 400,
+                        }}
                       >
                         {conv.last_message
                           ? conv.last_message.message_type === "voice"
@@ -443,7 +632,7 @@ export default function MessagesPage() {
         </aside>
 
         {/* Right: Active Chat */}
-        <section className="md:col-span-8 flex flex-col min-h-0">
+        <section className="md:col-span-8 flex flex-col min-h-0 relative">
           {!activeConversation ? (
             <div
               className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-3"
@@ -475,7 +664,7 @@ export default function MessagesPage() {
                       {getConversationTitle(activeConversation)}
                     </div>
                     <div
-                      className="text-[11px]"
+                      className="text-[11px] flex items-center gap-1.5"
                       style={{ color: "var(--text-secondary)" }}
                     >
                       {Object.keys(typingUsers).length > 0 ? (
@@ -483,18 +672,27 @@ export default function MessagesPage() {
                           Typing...
                         </span>
                       ) : activeConversation.is_group ? (
-                        `${activeConversation.members.length} participants • ${wsConnected ? "Live" : "Auto-sync"}`
+                        <span>
+                          {activeConversation.members.length} participants • {statusLabel}
+                        </span>
                       ) : (
-                        wsConnected ? "Real-time WebSocket chat" : "Auto-sync chat"
+                        <span>{statusLabel}</span>
                       )}
                     </div>
                   </div>
                 </div>
               </div>
 
-              <div data-lenis-prevent className="flex-1 overflow-y-auto p-4 space-y-3">
+              <div
+                ref={scrollBoxRef}
+                onScroll={handleScrollMessages}
+                data-lenis-prevent
+                className="flex-1 overflow-y-auto p-4 space-y-3"
+              >
                 {messages.map((m) => {
                   const isMine = m.sender_id === user?.id;
+                  const isSending = m._status === "sending";
+                  const isFailed = m._status === "failed";
                   return (
                     <div
                       key={m.id}
@@ -507,11 +705,11 @@ export default function MessagesPage() {
                           className="text-[11px] mb-1 px-1"
                           style={{ color: "var(--text-secondary)" }}
                         >
-                          {m.sender.full_name}
+                          {m.sender?.full_name}
                         </span>
                       )}
                       <div
-                        className="max-w-[80%] sm:max-w-[70%] px-3.5 py-2.5 rounded-2xl text-sm"
+                        className="max-w-[80%] sm:max-w-[70%] px-3.5 py-2.5 rounded-2xl text-sm transition-opacity"
                         style={{
                           backgroundColor: isMine
                             ? "var(--accent-color)"
@@ -519,9 +717,12 @@ export default function MessagesPage() {
                           color: isMine
                             ? "var(--accent-fg)"
                             : "var(--text-primary)",
-                          border: isMine
+                          border: isFailed
+                            ? "1px solid #f43f5e"
+                            : isMine
                             ? "none"
                             : "1px solid var(--border)",
+                          opacity: isSending ? 0.72 : 1,
                         }}
                       >
                         {m.message_type === "voice" ? (
@@ -532,14 +733,52 @@ export default function MessagesPage() {
                           </p>
                         )}
                       </div>
+
+                      {isMine && isSending && (
+                        <span
+                          className="mt-1 inline-flex items-center gap-1 text-[10px]"
+                          style={{ color: "var(--text-muted)" }}
+                        >
+                          <Loader2 size={10} className="animate-spin" />
+                          Sending...
+                        </span>
+                      )}
+
+                      {isMine && isFailed && (
+                        <div className="mt-1 inline-flex items-center gap-2 text-[11px] text-rose-500">
+                          <span className="inline-flex items-center gap-1">
+                            <AlertCircle size={11} />
+                            Failed to send
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleRetryMessage(m)}
+                            className="inline-flex items-center gap-1 font-semibold underline cursor-pointer"
+                          >
+                            <RefreshCw size={10} />
+                            Retry
+                          </button>
+                        </div>
+                      )}
                     </div>
                   );
                 })}
                 <div ref={endRef} />
               </div>
 
+              {hasUnseenBelow && (
+                <button
+                  type="button"
+                  onClick={scrollToBottom}
+                  className="cc-btn-accent absolute bottom-20 right-5 px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1 shadow-lg cursor-pointer"
+                >
+                  <ArrowDown size={13} />
+                  New messages
+                </button>
+              )}
+
               {(voiceError || sendError) && (
-                <div className="px-4 pb-1 text-xs text-rose-400">
+                <div className="px-4 pb-1 text-xs text-rose-500">
                   {voiceError || sendError}
                 </div>
               )}
