@@ -4,7 +4,6 @@ import {
   Bell,
   Bookmark,
   Home,
-  LogOut,
   MessageCircle,
   Plus,
   Search,
@@ -258,10 +257,14 @@ export default function Layout({
             onClick={handleLogout}
             title="Log out"
             aria-label="Log out"
-            className="w-full flex items-center justify-center lg:justify-start gap-3 px-3 py-2.5 rounded-xl text-sm font-medium cursor-pointer transition-colors"
-            style={{ color: "var(--text-secondary)" }}
+            className="w-full flex items-center justify-center lg:justify-start gap-3 px-3 py-2 rounded-xl text-sm font-semibold cursor-pointer transition-transform hover:scale-[1.02]"
+            style={{ color: "var(--text-primary)" }}
           >
-            <LogOut size={18} />
+            <img
+              src="/logout-icon.png"
+              alt="Logout"
+              className="w-7 h-7 rounded-full object-cover shrink-0"
+            />
             <span className="hidden lg:inline">Logout</span>
           </button>
         </div>
@@ -339,16 +342,19 @@ export default function Layout({
               <button
                 type="button"
                 onClick={handleLogout}
-                className="p-2 rounded-full cursor-pointer md:hidden border"
+                className="p-1 rounded-full cursor-pointer md:hidden border transition-transform active:scale-95"
                 style={{
                   backgroundColor: "var(--surface)",
                   borderColor: "var(--border)",
-                  color: "var(--text-secondary)",
                 }}
                 title="Log out"
                 aria-label="Log out"
               >
-                <LogOut size={16} />
+                <img
+                  src="/logout-icon.png"
+                  alt="Logout"
+                  className="w-7 h-7 rounded-full object-cover"
+                />
               </button>
             </div>
           </div>
