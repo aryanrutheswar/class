@@ -1,23 +1,45 @@
 import React, { useEffect, useState } from "react";
-import { Award, Bookmark } from "lucide-react";
+import { Award, Bookmark, Sparkles } from "lucide-react";
+import CreatePostModal from "../components/CreatePostModal";
 import Layout from "../components/Layout";
 import PostCard from "../components/PostCard";
 import { apiFetch } from "../utils/api";
 
 const SAVED_CATEGORIES = [
   "All",
-  "Achievement",
-  "Project",
-  "Hackathon",
+  "Academics",
   "Research",
-  "Milestone",
-  "Certification",
+  "Hackathons",
+  "Sports",
+  "Arts",
 ];
+
+function matchesSavedCategory(postCategory, selected) {
+  if (selected === "All") return true;
+  const c = (postCategory || "").toLowerCase();
+  if (selected === "Academics") {
+    return ["achievement", "academics", "certification", "milestone"].includes(c);
+  }
+  if (selected === "Research") {
+    return ["research", "project"].includes(c);
+  }
+  if (selected === "Hackathons") {
+    return ["hackathon", "hackathons"].includes(c);
+  }
+  if (selected === "Sports") {
+    return ["sports", "sport"].includes(c);
+  }
+  if (selected === "Arts") {
+    return ["arts", "art"].includes(c);
+  }
+  return c === selected.toLowerCase();
+}
 
 export default function BookmarksPage() {
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [category, setCategory] = useState("All");
+  const [showCreate, setShowCreate] = useState(false);
 
   useEffect(() => {
     apiFetch("/api/posts?tab=bookmarks")
@@ -25,13 +47,12 @@ export default function BookmarksPage() {
       .finally(() => setLoading(false));
   }, []);
 
-  const filteredPosts =
-    category === "All"
-      ? posts
-      : posts.filter((p) => p.category === category);
+  const filteredPosts = posts.filter((p) =>
+    matchesSavedCategory(p.category, category)
+  );
 
   return (
-    <Layout>
+    <Layout onCreateClick={() => setShowCreate(true)}>
       <div className="max-w-[630px] mx-auto space-y-3.5 md:space-y-6">
         <div className="cc-card p-4 md:p-5 rounded-2xl flex items-center gap-3">
           <div
@@ -44,9 +65,11 @@ export default function BookmarksPage() {
             <Bookmark size={19} />
           </div>
           <div>
-            <h1 className="font-display font-bold text-lg md:text-xl">Saved Achievements</h1>
+            <h1 className="font-display font-bold text-lg md:text-xl">
+              Saved Achievements
+            </h1>
             <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-              Posts you bookmarked for inspiration and reference
+              Posts and accolades you bookmarked for inspiration and reference
             </p>
           </div>
         </div>
@@ -82,7 +105,10 @@ export default function BookmarksPage() {
         </div>
 
         {loading ? (
-          <div className="cc-card p-4 md:p-8 rounded-2xl text-center text-sm" style={{ color: "var(--text-secondary)" }}>
+          <div
+            className="cc-card p-4 md:p-8 rounded-2xl text-center text-sm"
+            style={{ color: "var(--text-secondary)" }}
+          >
             Loading bookmarks...
           </div>
         ) : filteredPosts.length === 0 ? (
@@ -131,7 +157,49 @@ export default function BookmarksPage() {
             ))}
           </div>
         )}
+
+        {/* Bottom Share CTA Banner */}
+        <div
+          className="cc-card cc-no-pop p-4 md:p-5 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          style={{
+            backgroundColor: "var(--accent-soft)",
+            borderColor: "var(--accent-border)",
+          }}
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div
+              className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+              style={{
+                backgroundColor: "var(--surface)",
+                color: "var(--accent-ink)",
+              }}
+            >
+              <Sparkles size={17} />
+            </div>
+            <div className="min-w-0">
+              <div className="font-display font-bold text-sm">
+                Have an achievement to share?
+              </div>
+              <div className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                Celebrate a hackathon win, paper, or milestone with Apollo peers.
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowCreate(true)}
+            className="cc-btn-accent cc-pill-btn px-4 py-2 min-h-[40px] text-xs font-semibold cursor-pointer shrink-0"
+          >
+            Post Your Achievement
+          </button>
+        </div>
       </div>
+
+      <CreatePostModal
+        open={showCreate}
+        onClose={() => setShowCreate(false)}
+        onCreated={() => setShowCreate(false)}
+      />
     </Layout>
   );
 }

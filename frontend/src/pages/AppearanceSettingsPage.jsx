@@ -91,9 +91,9 @@ export default function AppearanceSettingsPage() {
 
   return (
     <Layout>
-      <div className="max-w-6xl mx-auto space-y-7">
+      <div className="max-w-6xl mx-auto space-y-3.5 md:space-y-7">
         {/* Breadcrumb: Profile -> Settings -> Appearance */}
-        <div className="cc-card p-5 space-y-3">
+        <div className="cc-card p-4 md:p-5 rounded-2xl space-y-3">
           <div
             className="flex items-center gap-1.5 text-xs font-medium"
             style={{ color: "var(--text-secondary)" }}
@@ -136,7 +136,7 @@ export default function AppearanceSettingsPage() {
                 type="button"
                 disabled={resetting || saving}
                 onClick={handleRestoreDefaults}
-                className="px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer border disabled:opacity-60"
+                className="px-4 py-2 max-md:min-h-[40px] rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer border disabled:opacity-60"
                 style={{
                   backgroundColor: "var(--surface-elevated)",
                   borderColor: "var(--border)",
@@ -151,7 +151,7 @@ export default function AppearanceSettingsPage() {
                 type="button"
                 disabled={saving || resetting}
                 onClick={handleSave}
-                className="cc-btn-accent px-5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                className="cc-btn-accent px-5 py-2 max-md:min-h-[40px] rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
               >
                 {saving ? (
                   <Loader2 size={14} className="animate-spin" />
@@ -184,9 +184,9 @@ export default function AppearanceSettingsPage() {
           )}
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <div className="lg:col-span-7 space-y-6">
-            <section className="cc-card p-5 space-y-4">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-6 items-start">
+          <div className="lg:col-span-7 space-y-3.5 md:space-y-6">
+            <section className="cc-card p-4 md:p-5 rounded-2xl space-y-4">
               <div>
                 <h2 className="font-display font-bold text-base">Accent Colour</h2>
                 <p className="text-xs" style={{ color: "var(--text-secondary)" }}>

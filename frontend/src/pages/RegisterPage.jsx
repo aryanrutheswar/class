@@ -75,7 +75,7 @@ export default function RegisterPage() {
             </p>
           </div>
 
-        <form onSubmit={handleSubmit} className="cc-card p-6 sm:p-7 space-y-4">
+        <form onSubmit={handleSubmit} className="cc-card p-5 sm:p-7 rounded-2xl space-y-4">
           {error && (
             <div className="p-3 rounded-xl text-xs font-medium bg-rose-500/10 border border-rose-500/30 text-rose-400">
               {error}

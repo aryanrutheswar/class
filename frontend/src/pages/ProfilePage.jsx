@@ -6,11 +6,13 @@ import {
   GraduationCap,
   Grid,
   MessageCircle,
+  Plus,
   Settings,
   UserCheck,
   UserPlus,
 } from "lucide-react";
 import Avatar from "../components/Avatar";
+import CreatePostModal from "../components/CreatePostModal";
 import Layout from "../components/Layout";
 import PostCard from "../components/PostCard";
 import { useAuth } from "../context/AuthContext";
@@ -28,6 +30,7 @@ export default function ProfilePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [editing, setEditing] = useState(false);
+  const [showCreate, setShowCreate] = useState(false);
   const [form, setForm] = useState({
     full_name: "",
     bio: "",
@@ -378,10 +381,20 @@ export default function ProfilePage() {
               {activeTab === "posts" ? (
                 posts.length === 0 ? (
                   <div
-                    className="cc-card p-4 md:p-8 rounded-2xl text-center text-sm"
+                    className="cc-card p-6 md:p-8 rounded-2xl text-center space-y-3"
                     style={{ color: "var(--text-secondary)" }}
                   >
-                    No achievements posted yet.
+                    <p className="text-sm">No achievements posted yet.</p>
+                    {(profile.is_self || profile.id === user?.id) && (
+                      <button
+                        type="button"
+                        onClick={() => setShowCreate(true)}
+                        className="cc-btn-accent cc-pill-btn px-4 py-2 min-h-[40px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Plus size={14} />
+                        <span>Create Post</span>
+                      </button>
+                    )}
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 md:gap-4">
@@ -432,6 +445,17 @@ export default function ProfilePage() {
           </>
         ) : null}
       </div>
+
+      <CreatePostModal
+        open={showCreate}
+        onClose={() => setShowCreate(false)}
+        onCreated={(created) => {
+          setPosts((prev) => [created, ...prev]);
+          setProfile((prev) =>
+            prev ? { ...prev, posts_count: (prev.posts_count || 0) + 1 } : prev
+          );
+        }}
+      />
     </Layout>
   );
 }

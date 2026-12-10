@@ -26,6 +26,7 @@ export default function Layout({
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [unreadCount, setUnreadCount] = useState(0);
+  const [unreadMsgCount, setUnreadMsgCount] = useState(0);
   const [myStats, setMyStats] = useState({
     posts_count: 0,
     followers_count: 0,
@@ -38,7 +39,15 @@ export default function Layout({
       try {
         const notifs = await apiFetch("/api/notifications");
         if (active && Array.isArray(notifs)) {
-          setUnreadCount(notifs.filter((n) => !n.is_read).length);
+          const unread = notifs.filter((n) => !n.is_read);
+          setUnreadCount(unread.length);
+          setUnreadMsgCount(
+            unread.filter(
+              (n) =>
+                n.type === "message" ||
+                (n.message || "").toLowerCase().includes("message")
+            ).length
+          );
         }
       } catch {
         // Ignore transient fetch errors
@@ -421,7 +430,12 @@ export default function Layout({
           {[
             { to: "/", label: "Feed", icon: Home, end: true },
             { to: "/explore", label: "Search", icon: Search },
-            { to: "/messages", label: "Messages", icon: MessageCircle },
+            {
+              to: "/messages",
+              label: "Messages",
+              icon: MessageCircle,
+              badge: unreadMsgCount,
+            },
             { to: "/bookmarks", label: "Saved", icon: Bookmark },
             {
               to: user ? `/profile/${user.username}` : "/",
@@ -435,13 +449,26 @@ export default function Layout({
                 key={item.to}
                 to={item.to}
                 end={item.end}
-                className="flex flex-col items-center justify-center gap-0.5 py-1.5 px-2 mx-0.5 rounded-xl text-[11px] font-semibold min-h-[44px] transition-all active:scale-95"
+                className="relative flex flex-col items-center justify-center gap-0.5 py-1.5 px-2 mx-0.5 rounded-xl text-[11px] font-semibold min-h-[44px] transition-all active:scale-95"
                 style={({ isActive }) => ({
                   color: isActive ? "var(--accent-ink)" : "var(--text-secondary)",
                   backgroundColor: isActive ? "var(--accent-soft)" : "transparent",
                 })}
               >
-                <Icon size={18} />
+                <span className="relative">
+                  <Icon size={18} />
+                  {item.badge > 0 && (
+                    <span
+                      className="absolute -top-1.5 -right-2.5 min-w-[16px] h-[16px] px-1 rounded-full text-[9px] font-bold flex items-center justify-center"
+                      style={{
+                        backgroundColor: "var(--accent-color)",
+                        color: "var(--accent-fg)",
+                      }}
+                    >
+                      {item.badge > 9 ? "9+" : item.badge}
+                    </span>
+                  )}
+                </span>
                 <span className="truncate">{item.label}</span>
               </NavLink>
             );

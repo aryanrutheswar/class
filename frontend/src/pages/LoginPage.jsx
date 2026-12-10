@@ -52,7 +52,7 @@ export default function LoginPage() {
             </p>
           </div>
 
-        <form onSubmit={handleSubmit} className="cc-card p-6 sm:p-7 space-y-4">
+        <form onSubmit={handleSubmit} className="cc-card p-5 sm:p-7 rounded-2xl space-y-4">
           {error && (
             <div className="p-3 rounded-xl text-xs font-medium bg-rose-500/10 border border-rose-500/30 text-rose-400">
               {error}
@@ -105,7 +105,7 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={submitting}
-            className="cc-btn-accent cc-pill-btn w-full py-2.5 text-sm font-semibold cursor-pointer disabled:opacity-60"
+            className="cc-btn-accent cc-pill-btn w-full py-2.5 min-h-[44px] text-sm font-semibold cursor-pointer disabled:opacity-60"
           >
             <span>{submitting ? "Signing in..." : "Sign in"}</span>
             <ArrowRight size={16} className="cc-pill-arrow" />
