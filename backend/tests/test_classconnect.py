@@ -318,7 +318,12 @@ def test_media_uploads_posts_chat_and_access_control(client: TestClient):
         assert ws_ev["event"] == "new_message"
         assert ws_ev["message"]["media"][0]["id"] == chat_media_id
 
-    # Private attachment access control: s2 allowed, s3 forbidden (403), anon unauthorized (401)
-    assert client.get(f"/api/media/{chat_media_id}/file", headers=h2).status_code == 200
+    # Private attachment access control: s2 allowed (200 local or 307 signed redirect), s3 forbidden (403), anon unauthorized (401)
+    r_allowed = client.get(
+        f"/api/media/{chat_media_id}/file", headers=h2, follow_redirects=False
+    )
+    assert r_allowed.status_code in (200, 307)
+    if r_allowed.status_code == 307:
+        assert r_allowed.headers["location"].startswith("https://")
     assert client.get(f"/api/media/{chat_media_id}/file", headers=h3).status_code == 403
     assert client.get(f"/api/media/{chat_media_id}/file").status_code == 401

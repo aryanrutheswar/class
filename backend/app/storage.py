@@ -32,11 +32,18 @@ ALLOWED_EXTENSIONS = {
 
 def get_s3_bucket() -> str:
     settings = get_settings()
-    return (
+    explicit = (
         settings.s3_bucket
+        or os.getenv("S3_BUCKET", "")
         or os.getenv("AWS_S3_BUCKET", "")
         or os.getenv("MEDIA_S3_BUCKET", "")
     ).strip()
+    if explicit:
+        return explicit
+    endpoint = (settings.aws_endpoint_url_s3 or os.getenv("AWS_ENDPOINT_URL_S3") or "").strip()
+    if "neon.tech" in endpoint:
+        return "assets"
+    return ""
 
 
 def get_supabase_config() -> Tuple[str, str, str]:
@@ -121,10 +128,10 @@ def resolve_storage_backend() -> str:
         return "s3"
 
     if mode == "auto":
-        if has_supabase_creds:
-            return "supabase"
         if has_s3_creds:
             return "s3"
+        if has_supabase_creds:
+            return "supabase"
         if os.getenv("VERCEL"):
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -338,14 +345,17 @@ def get_s3_client():
     from botocore.client import Config as BotoConfig
 
     settings = get_settings()
+    endpoint = (settings.aws_endpoint_url_s3 or os.getenv("AWS_ENDPOINT_URL_S3") or "").strip()
+    cfg_kwargs = {"signature_version": "s3v4"}
+    if endpoint:
+        cfg_kwargs["s3"] = {"addressing_style": "path"}
     kwargs = {
         "region_name": settings.aws_region or os.getenv("AWS_REGION") or "us-east-1",
         "aws_access_key_id": settings.aws_access_key_id or os.getenv("AWS_ACCESS_KEY_ID"),
         "aws_secret_access_key": settings.aws_secret_access_key
         or os.getenv("AWS_SECRET_ACCESS_KEY"),
-        "config": BotoConfig(signature_version="s3v4"),
+        "config": BotoConfig(**cfg_kwargs),
     }
-    endpoint = settings.aws_endpoint_url_s3 or os.getenv("AWS_ENDPOINT_URL_S3")
     if endpoint:
         kwargs["endpoint_url"] = endpoint
     return boto3.client("s3", **kwargs)
