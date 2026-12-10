@@ -41,9 +41,15 @@ def get_s3_bucket() -> str:
 
 def get_supabase_config() -> Tuple[str, str, str]:
     settings = get_settings()
-    raw_url = (settings.supabase_url or os.getenv("SUPABASE_URL") or "").strip()
-    if raw_url.endswith("/storage/v1/s3"):
-        raw_url = raw_url[: -len("/storage/v1/s3")]
+    raw_url = (
+        settings.supabase_url
+        or os.getenv("SUPABASE_URL")
+        or os.getenv("NEXT_PUBLIC_SUPABASE_URL")
+        or ""
+    ).strip()
+    for suffix in ("/storage/v1/s3", "/rest/v1"):
+        if raw_url.endswith(suffix):
+            raw_url = raw_url[: -len(suffix)]
     raw_url = raw_url.rstrip("/")
     if ".storage.supabase.co" in raw_url:
         raw_url = raw_url.replace(".storage.supabase.co", ".supabase.co")
@@ -57,9 +63,33 @@ def get_supabase_config() -> Tuple[str, str, str]:
     bucket = (
         settings.supabase_bucket
         or os.getenv("SUPABASE_BUCKET")
+        or os.getenv("SUPABASE_STORAGE_BUCKET")
         or "classconnect-media"
     ).strip()
     return raw_url, secret_key, bucket
+
+
+def ensure_supabase_bucket() -> None:
+    sb_url, sb_key, sb_bucket = get_supabase_config()
+    if not (sb_url and sb_key and sb_bucket):
+        return
+    req = urllib.request.Request(
+        f"{sb_url}/storage/v1/bucket",
+        data=json.dumps({"id": sb_bucket, "name": sb_bucket, "public": False}).encode(
+            "utf-8"
+        ),
+        method="POST",
+        headers={
+            "Authorization": f"Bearer {sb_key}",
+            "apikey": sb_key,
+            "Content-Type": "application/json",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            resp.read()
+    except Exception:
+        pass
 
 
 def resolve_storage_backend() -> str:
@@ -114,31 +144,32 @@ def supabase_upload_bytes(storage_key: str, data: bytes, mime_type: str) -> None
     sb_url, sb_key, sb_bucket = get_supabase_config()
     encoded_key = urllib.parse.quote(storage_key, safe="/")
     endpoint = f"{sb_url}/storage/v1/object/{urllib.parse.quote(sb_bucket)}/{encoded_key}"
-    req = urllib.request.Request(
-        endpoint,
-        data=data,
-        method="POST",
-        headers={
-            "Authorization": f"Bearer {sb_key}",
-            "apikey": sb_key,
-            "Content-Type": mime_type or "application/octet-stream",
-            "x-upsert": "true",
-        },
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=60) as resp:
-            resp.read()
-    except urllib.error.HTTPError as exc:
-        body = exc.read().decode("utf-8", errors="ignore")
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Supabase upload failed ({exc.code}): {body or exc.reason}",
-        ) from exc
-    except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Supabase upload failed: {exc}",
-        ) from exc
+    headers = {
+        "Authorization": f"Bearer {sb_key}",
+        "apikey": sb_key,
+        "Content-Type": mime_type or "application/octet-stream",
+        "x-upsert": "true",
+    }
+    for attempt in range(2):
+        req = urllib.request.Request(endpoint, data=data, method="POST", headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                resp.read()
+            return
+        except urllib.error.HTTPError as exc:
+            body = exc.read().decode("utf-8", errors="ignore")
+            if attempt == 0 and ("NoSuchBucket" in body or "Bucket not found" in body):
+                ensure_supabase_bucket()
+                continue
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=f"Supabase upload failed ({exc.code}): {body or exc.reason}",
+            ) from exc
+        except Exception as exc:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=f"Supabase upload failed: {exc}",
+            ) from exc
 
 
 def supabase_create_signed_url(

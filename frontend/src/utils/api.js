@@ -135,27 +135,33 @@ export async function uploadMediaFile(
     config = null;
   }
 
-  // Use direct-to-S3 presigned PUT when S3 storage is configured (supports up to 100MB videos on Vercel)
+  // Use direct-to-cloud presigned PUT when cloud storage is configured (supports up to 100MB videos on Vercel)
   if (config?.direct_upload_supported) {
-    const presign = await apiFetch("/api/media/presign", {
-      method: "POST",
-      body: JSON.stringify({
-        filename: file.name,
-        file_size: file.size,
-        scope,
-        conversation_id: conversationId,
-      }),
-    });
-    await xhrPut(presign.upload_url, file, presign.mime_type, onProgress);
-    return apiFetch("/api/media/confirm", {
-      method: "POST",
-      body: JSON.stringify({
-        storage_key: presign.storage_key,
-        original_filename: file.name,
-        scope,
-        conversation_id: conversationId,
-      }),
-    });
+    try {
+      const presign = await apiFetch("/api/media/presign", {
+        method: "POST",
+        body: JSON.stringify({
+          filename: file.name,
+          file_size: file.size,
+          scope,
+          conversation_id: conversationId,
+        }),
+      });
+      await xhrPut(presign.upload_url, file, presign.mime_type, onProgress);
+      return await apiFetch("/api/media/confirm", {
+        method: "POST",
+        body: JSON.stringify({
+          storage_key: presign.storage_key,
+          original_filename: file.name,
+          scope,
+          conversation_id: conversationId,
+        }),
+      });
+    } catch (err) {
+      if (file.size > 4 * 1024 * 1024) {
+        throw err;
+      }
+    }
   }
 
   const formData = new FormData();
