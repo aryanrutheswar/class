@@ -1,6 +1,10 @@
 import io
+import json
 import os
 import re
+import urllib.error
+import urllib.parse
+import urllib.request
 import uuid
 from pathlib import Path
 from typing import Optional, Tuple
@@ -37,18 +41,51 @@ def get_s3_bucket() -> str:
     ).strip()
 
 
+def get_supabase_config() -> Tuple[str, str, str]:
+    settings = get_settings()
+    raw_url = (settings.supabase_url or os.getenv("SUPABASE_URL") or "").strip()
+    if raw_url.endswith("/storage/v1/s3"):
+        raw_url = raw_url[: -len("/storage/v1/s3")]
+    raw_url = raw_url.rstrip("/")
+    if ".storage.supabase.co" in raw_url:
+        raw_url = raw_url.replace(".storage.supabase.co", ".supabase.co")
+
+    secret_key = (
+        settings.supabase_secret_key
+        or os.getenv("SUPABASE_SECRET_KEY")
+        or os.getenv("SUPABASE_SERVICE_ROLE_KEY")
+        or ""
+    ).strip()
+    bucket = (
+        settings.supabase_bucket
+        or os.getenv("SUPABASE_BUCKET")
+        or "classconnect-media"
+    ).strip()
+    return raw_url, secret_key, bucket
+
+
 def resolve_storage_backend() -> str:
     settings = get_settings()
     mode = (settings.media_storage_backend or "auto").strip().lower()
     bucket = get_s3_bucket()
-    has_creds = bool(
+    has_s3_creds = bool(
         (settings.aws_access_key_id or os.getenv("AWS_ACCESS_KEY_ID"))
         and (settings.aws_secret_access_key or os.getenv("AWS_SECRET_ACCESS_KEY"))
         and bucket
     )
+    sb_url, sb_key, sb_bucket = get_supabase_config()
+    has_supabase_creds = bool(sb_url and sb_key and sb_bucket)
+
+    if mode == "supabase":
+        if not has_supabase_creds:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Supabase storage selected but SUPABASE_URL, SUPABASE_SECRET_KEY, or SUPABASE_BUCKET is missing.",
+            )
+        return "supabase"
 
     if mode == "s3":
-        if not has_creds:
+        if not has_s3_creds:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail="S3 storage selected but S3_BUCKET or AWS credentials are missing.",
@@ -56,12 +93,14 @@ def resolve_storage_backend() -> str:
         return "s3"
 
     if mode == "auto":
-        if has_creds:
+        if has_supabase_creds:
+            return "supabase"
+        if has_s3_creds:
             return "s3"
         if os.getenv("VERCEL"):
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Persistent object storage (S3_BUCKET, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY) is required in production.",
+                detail="Persistent object storage (SUPABASE_URL/SUPABASE_SECRET_KEY/SUPABASE_BUCKET or S3 credentials) is required in production.",
             )
         return "local"
 
@@ -71,6 +110,91 @@ def resolve_storage_backend() -> str:
             detail="Local filesystem storage is disabled on Vercel serverless deployments.",
         )
     return "local"
+
+
+def supabase_upload_bytes(storage_key: str, data: bytes, mime_type: str) -> None:
+    sb_url, sb_key, sb_bucket = get_supabase_config()
+    encoded_key = urllib.parse.quote(storage_key, safe="/")
+    endpoint = f"{sb_url}/storage/v1/object/{urllib.parse.quote(sb_bucket)}/{encoded_key}"
+    req = urllib.request.Request(
+        endpoint,
+        data=data,
+        method="POST",
+        headers={
+            "Authorization": f"Bearer {sb_key}",
+            "apikey": sb_key,
+            "Content-Type": mime_type or "application/octet-stream",
+            "x-upsert": "true",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            resp.read()
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="ignore")
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Supabase upload failed ({exc.code}): {body or exc.reason}",
+        ) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Supabase upload failed: {exc}",
+        ) from exc
+
+
+def supabase_create_signed_url(
+    storage_key: str, expires_in: int = 300, download_filename: Optional[str] = None
+) -> str:
+    sb_url, sb_key, sb_bucket = get_supabase_config()
+    encoded_key = urllib.parse.quote(storage_key, safe="/")
+    endpoint = (
+        f"{sb_url}/storage/v1/object/sign/"
+        f"{urllib.parse.quote(sb_bucket)}/{encoded_key}"
+    )
+    payload = json.dumps({"expiresIn": expires_in}).encode("utf-8")
+    req = urllib.request.Request(
+        endpoint,
+        data=payload,
+        method="POST",
+        headers={
+            "Authorization": f"Bearer {sb_key}",
+            "apikey": sb_key,
+            "Content-Type": "application/json",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            parsed = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="ignore")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Supabase media unavailable ({exc.code}): {body or exc.reason}",
+        ) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Supabase signed URL error: {exc}",
+        ) from exc
+
+    signed_path = parsed.get("signedURL") or parsed.get("signedUrl") or ""
+    if not signed_path:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Supabase did not return a signedURL.",
+        )
+    if signed_path.startswith("http"):
+        full_url = signed_path
+    else:
+        if not signed_path.startswith("/storage/v1"):
+            signed_path = f"/storage/v1{signed_path if signed_path.startswith('/') else '/' + signed_path}"
+        full_url = f"{sb_url}{signed_path}"
+
+    if download_filename:
+        sep = "&" if "?" in full_url else "?"
+        full_url = f"{full_url}{sep}download={urllib.parse.quote(download_filename)}"
+    return full_url
 
 
 def get_local_storage_dir() -> Path:

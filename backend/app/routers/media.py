@@ -37,6 +37,8 @@ from app.storage import (
     safe_local_path,
     sanitize_filename,
     serialize_media_asset,
+    supabase_create_signed_url,
+    supabase_upload_bytes,
 )
 
 router = APIRouter(prefix="/api/media", tags=["media"])
@@ -168,7 +170,9 @@ async def upload_media(
     safe_name = sanitize_filename(file.filename or f"upload{ext}")
     storage_key = build_storage_key(scope, current_user.id, ext)
 
-    if backend == "s3":
+    if backend == "supabase":
+        supabase_upload_bytes(storage_key, data, mime_type)
+    elif backend == "s3":
         client = get_s3_client()
         client.put_object(
             Bucket=get_s3_bucket(),
@@ -354,6 +358,14 @@ def get_media_file(
 
     if asset.scope == "chat":
         _verify_chat_membership(db, user.id, asset.conversation_id)
+
+    if asset.storage_backend == "supabase":
+        signed_url = supabase_create_signed_url(
+            asset.storage_key,
+            expires_in=300,
+            download_filename=asset.original_filename if download else None,
+        )
+        return RedirectResponse(url=signed_url, status_code=status.HTTP_307_TEMPORARY_REDIRECT)
 
     if asset.storage_backend == "s3":
         client = get_s3_client()

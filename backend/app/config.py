@@ -25,8 +25,12 @@ class Settings(BaseSettings):
     max_post_images: int = 10
     upload_rate_limit_per_minute: int = 30
 
-    media_storage_backend: str = "auto"  # auto | local | s3
+    media_storage_backend: str = "auto"  # auto | local | s3 | supabase
     media_local_dir: str = "media_uploads"
+
+    supabase_url: str = ""
+    supabase_secret_key: str = ""
+    supabase_bucket: str = "classconnect-media"
 
     aws_access_key_id: str = ""
     aws_secret_access_key: str = ""
