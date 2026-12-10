@@ -104,9 +104,9 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
     .filter(Boolean);
 
   return (
-    <article className="cc-card overflow-hidden theme-transition">
+    <article className="cc-card overflow-hidden theme-transition max-md:rounded-2xl">
       {/* Instagram-style Post Header */}
-      <div className="px-5 pt-4 pb-3 flex items-center justify-between gap-3">
+      <div className="px-4 md:px-5 pt-4 pb-3 flex items-center justify-between gap-3">
         <Link
           to={`/profile/${post.author.username}`}
           className="flex items-center gap-3 min-w-0 group"
@@ -155,7 +155,7 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
             <button
               type="button"
               onClick={handleDelete}
-              className="p-1.5 rounded-lg cursor-pointer transition-colors hover:text-rose-500"
+              className="p-1.5 max-md:min-h-[40px] max-md:min-w-[40px] flex items-center justify-center rounded-lg cursor-pointer transition-colors hover:text-rose-500"
               style={{ color: "var(--text-secondary)" }}
               title="Delete achievement"
               aria-label="Delete achievement"
@@ -167,7 +167,7 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
       </div>
 
       {/* Achievement Body */}
-      <div className="px-5 pb-4 space-y-3">
+      <div className="px-4 md:px-5 pb-4 space-y-3">
         <div
           className="p-4 rounded-2xl border space-y-2"
           style={{
@@ -303,14 +303,14 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
 
       {/* Instagram-style Action Row */}
       <div
-        className="px-5 py-3 border-t flex items-center justify-between gap-2"
+        className="px-4 md:px-5 py-2.5 md:py-3 border-t flex items-center justify-between gap-2"
         style={{ borderColor: "var(--border)" }}
       >
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 md:gap-2">
           <button
             type="button"
             onClick={handleToggleLike}
-            className="px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-transform active:scale-95"
+            className="px-3 py-1.5 max-md:min-h-[40px] rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-transform active:scale-95"
             style={{
               backgroundColor: post.liked_by_me
                 ? "var(--accent-soft)"
@@ -328,7 +328,7 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
           <button
             type="button"
             onClick={handleToggleComments}
-            className="px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-transform active:scale-95"
+            className="px-3 py-1.5 max-md:min-h-[40px] rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-transform active:scale-95"
             style={{
               backgroundColor: showComments
                 ? "var(--accent-soft)"
@@ -346,7 +346,7 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
           <button
             type="button"
             onClick={handleShare}
-            className="px-2.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+            className="px-2.5 py-1.5 max-md:min-h-[40px] rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
             style={{
               color: copied ? "var(--accent-ink)" : "var(--text-secondary)",
             }}
@@ -361,7 +361,7 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
         <button
           type="button"
           onClick={handleToggleBookmark}
-          className="px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-transform active:scale-95"
+          className="px-3 py-1.5 max-md:min-h-[40px] rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-transform active:scale-95"
           style={{
             backgroundColor: post.bookmarked_by_me
               ? "var(--accent-soft)"
@@ -383,7 +383,7 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
       {/* Comments Drawer */}
       {showComments && (
         <div
-          className="px-5 py-4 border-t space-y-3"
+          className="px-4 md:px-5 py-4 border-t space-y-3"
           style={{
             borderColor: "var(--border)",
             backgroundColor: "var(--surface-elevated)",

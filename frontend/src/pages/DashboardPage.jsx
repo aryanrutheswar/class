@@ -78,7 +78,7 @@ export default function DashboardPage() {
 
   return (
     <Layout onCreateClick={() => setShowModal(true)}>
-      <div className="max-w-[630px] mx-auto space-y-6">
+      <div className="max-w-[630px] mx-auto space-y-3.5 md:space-y-6">
         {/* Campus Circle Ring Strip (Reference Image 1 & 2) */}
         <section className="space-y-2.5">
           <div className="flex items-center justify-between px-1">
@@ -94,7 +94,7 @@ export default function DashboardPage() {
 
           <div
             data-lenis-prevent
-            className="cc-card cc-no-pop p-3.5 flex items-center gap-4 overflow-x-auto"
+            className="cc-card cc-no-pop p-4 md:p-3.5 rounded-2xl flex items-center gap-3.5 md:gap-4 overflow-x-auto no-scrollbar"
           >
             {/* Share own achievement ring */}
             <button
@@ -164,7 +164,7 @@ export default function DashboardPage() {
                     key={item.id}
                     type="button"
                     onClick={() => setTab(item.id)}
-                    className="px-3.5 py-1 rounded-full text-xs font-semibold cursor-pointer transition-colors"
+                    className="px-3.5 py-1 max-md:min-h-[40px] rounded-full text-xs font-semibold cursor-pointer transition-colors"
                     style={{
                       backgroundColor: active
                         ? "var(--accent-color)"
@@ -198,13 +198,13 @@ export default function DashboardPage() {
         {/* Feed Stream */}
         {loading ? (
           <div
-            className="cc-card p-8 text-center text-sm"
+            className="cc-card p-4 md:p-8 rounded-2xl text-center text-sm"
             style={{ color: "var(--text-secondary)" }}
           >
             Loading campus feed...
           </div>
         ) : posts.length === 0 ? (
-          <div className="cc-card p-10 text-center space-y-3">
+          <div className="cc-card p-4 md:p-10 rounded-2xl text-center space-y-3">
             <div
               className="w-11 h-11 rounded-2xl mx-auto flex items-center justify-center"
               style={{
@@ -223,13 +223,13 @@ export default function DashboardPage() {
             <button
               type="button"
               onClick={() => setShowModal(true)}
-              className="cc-btn-accent cc-pill-btn px-5 py-2 text-xs font-semibold cursor-pointer"
+              className="cc-btn-accent cc-pill-btn px-5 py-2 max-md:min-h-[40px] text-xs font-semibold cursor-pointer"
             >
               Create a post
             </button>
           </div>
         ) : (
-          <div ref={feedRef} className="space-y-5">
+          <div ref={feedRef} className="space-y-3.5 md:space-y-5">
             {posts.map((post) => (
               <div key={post.id} className="cc-feed-item">
                 <PostCard

@@ -115,18 +115,18 @@ export default function ProfilePage() {
 
   return (
     <Layout showRightSidebar={false}>
-      <div className="max-w-4xl mx-auto space-y-6">
+      <div className="max-w-4xl mx-auto space-y-3.5 md:space-y-6">
         {loading ? (
-          <div className="cc-card p-8 text-center text-sm" style={{ color: "var(--text-secondary)" }}>
+          <div className="cc-card p-4 md:p-8 rounded-2xl text-center text-sm" style={{ color: "var(--text-secondary)" }}>
             Loading profile...
           </div>
         ) : error ? (
-          <div className="cc-card p-8 text-center text-sm text-rose-400">
+          <div className="cc-card p-4 md:p-8 rounded-2xl text-center text-sm text-rose-400">
             {error}
           </div>
         ) : profile ? (
           <>
-            <section className="cc-card p-6 sm:p-8 space-y-6">
+            <section className="cc-card p-4 sm:p-8 rounded-2xl space-y-4 md:space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center gap-6">
                 <div className="flex justify-center sm:justify-start">
                   <Avatar name={profile.full_name} size="xl" highlight />
@@ -151,7 +151,7 @@ export default function ProfilePage() {
                         <button
                           type="button"
                           onClick={() => setEditing((v) => !v)}
-                          className="px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer border"
+                          className="px-4 py-2 max-md:min-h-[40px] rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer border"
                           style={{
                             backgroundColor: "var(--surface-elevated)",
                             borderColor: "var(--border)",
@@ -166,7 +166,7 @@ export default function ProfilePage() {
                           <button
                             type="button"
                             onClick={handleToggleFollow}
-                            className="cc-btn-accent px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                            className="cc-btn-accent px-4 py-2 max-md:min-h-[40px] rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                           >
                             {profile.is_following ? (
                               <>
@@ -184,7 +184,7 @@ export default function ProfilePage() {
                           <button
                             type="button"
                             onClick={handleMessage}
-                            className="px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer border"
+                            className="px-4 py-2 max-md:min-h-[40px] rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer border"
                             style={{
                               backgroundColor: "var(--surface-elevated)",
                               borderColor: "var(--border)",
@@ -321,7 +321,7 @@ export default function ProfilePage() {
                 <button
                   type="button"
                   onClick={() => setActiveTab("posts")}
-                  className="py-3 text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer border-t-2 -mt-px transition-colors"
+                  className="py-3 max-md:min-h-[40px] text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer border-t-2 -mt-px transition-colors"
                   style={{
                     borderColor:
                       activeTab === "posts" ? "var(--accent-ink)" : "transparent",
@@ -339,7 +339,7 @@ export default function ProfilePage() {
                   <button
                     type="button"
                     onClick={() => setActiveTab("saved")}
-                    className="py-3 text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer border-t-2 -mt-px transition-colors"
+                    className="py-3 max-md:min-h-[40px] text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer border-t-2 -mt-px transition-colors"
                     style={{
                       borderColor:
                         activeTab === "saved" ? "var(--accent-ink)" : "transparent",
@@ -358,13 +358,13 @@ export default function ProfilePage() {
               {activeTab === "posts" ? (
                 posts.length === 0 ? (
                   <div
-                    className="cc-card p-8 text-center text-sm"
+                    className="cc-card p-4 md:p-8 rounded-2xl text-center text-sm"
                     style={{ color: "var(--text-secondary)" }}
                   >
                     No achievements posted yet.
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 md:gap-4">
                     {posts.map((post) => (
                       <PostCard
                         key={post.id}
@@ -383,13 +383,13 @@ export default function ProfilePage() {
                 )
               ) : savedPosts.length === 0 ? (
                 <div
-                  className="cc-card p-8 text-center text-sm"
+                  className="cc-card p-4 md:p-8 rounded-2xl text-center text-sm"
                   style={{ color: "var(--text-secondary)" }}
                 >
                   No saved achievements yet.
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 md:gap-4">
                   {savedPosts.map((post) => (
                     <PostCard
                       key={post.id}

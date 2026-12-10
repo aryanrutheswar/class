@@ -274,25 +274,25 @@ export default function Layout({
       <div className="flex-1 min-w-0 md:pl-20 lg:pl-64 flex flex-col min-h-screen">
         {/* Top Bar (Search Pill + Bell + Messages + Create a post Pill CTA) */}
         <header
-          className="sticky top-0 z-20 backdrop-blur-md border-b theme-transition"
+          className="sticky top-0 z-40 backdrop-blur-md border-b theme-transition"
           style={{
-            backgroundColor: "color-mix(in srgb, var(--background) 90%, transparent)",
+            backgroundColor: "color-mix(in srgb, var(--background) 94%, transparent)",
             borderColor: "var(--border)",
           }}
         >
-          <div className="w-full px-4 sm:px-8 lg:px-10 h-16 flex items-center justify-between gap-3">
-            <Link to="/" className="flex md:hidden items-center gap-2 shrink-0">
-              <ApolloLogo className="h-8" />
+          <div className="w-full px-3 sm:px-8 lg:px-10 h-14 md:h-16 flex items-center justify-between gap-2 md:gap-3">
+            <Link to="/" className="flex md:hidden items-center shrink-0">
+              <ApolloLogo className="h-7 w-auto" />
             </Link>
 
-            <div className="flex-1 flex justify-center lg:justify-start">
+            <div className="flex-1 min-w-0 max-w-[165px] sm:max-w-none flex justify-center lg:justify-start">
               <StudentSearchBar />
             </div>
 
-            <div className="flex items-center gap-2.5 shrink-0">
+            <div className="flex items-center gap-1.5 md:gap-2.5 shrink-0">
               <Link
                 to="/notifications"
-                className="relative p-2 rounded-full transition-colors"
+                className="relative w-9 h-9 md:w-auto md:h-auto md:p-2 rounded-full flex items-center justify-center transition-colors shrink-0"
                 style={{
                   backgroundColor: "var(--surface)",
                   color: "var(--text-primary)",
@@ -301,7 +301,7 @@ export default function Layout({
                 aria-label="Notifications"
                 title="Notifications"
               >
-                <Bell size={18} />
+                <Bell size={17} />
                 {unreadCount > 0 && (
                   <span
                     className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full text-[10px] font-bold flex items-center justify-center"
@@ -332,20 +332,20 @@ export default function Layout({
               <button
                 type="button"
                 onClick={handleCreate}
-                className="cc-btn-accent cc-pill-btn px-3.5 sm:px-5 py-2 text-xs font-semibold cursor-pointer"
+                className="cc-btn-accent cc-pill-btn w-9 h-9 md:w-auto md:h-auto md:px-5 md:py-2 text-xs font-semibold cursor-pointer shrink-0"
                 aria-label="Create a post"
               >
-                <Plus size={15} />
+                <Plus size={16} />
                 <span className="hidden sm:inline">Create a post</span>
               </button>
 
               <button
                 type="button"
                 onClick={handleLogout}
-                className="p-1 rounded-full cursor-pointer md:hidden border transition-transform active:scale-95"
+                className="w-9 h-9 p-0.5 rounded-full cursor-pointer md:hidden border flex items-center justify-center shrink-0 transition-transform active:scale-95"
                 style={{
                   backgroundColor: "var(--surface)",
-                  borderColor: "var(--border)",
+                  borderColor: "var(--accent-color)",
                 }}
                 title="Log out"
                 aria-label="Log out"
@@ -353,7 +353,7 @@ export default function Layout({
                 <img
                   src="/logout-icon.png"
                   alt="Logout"
-                  className="w-7 h-7 rounded-full object-cover"
+                  className="w-full h-full rounded-full object-cover"
                 />
               </button>
             </div>
@@ -361,7 +361,7 @@ export default function Layout({
         </header>
 
         {/* Three-Column Body */}
-        <div className="flex-1 w-full px-4 sm:px-8 lg:px-10 py-7 pb-24 md:pb-12">
+        <div className="flex-1 w-full px-3 sm:px-8 lg:px-10 py-4 md:py-7 pb-24 md:pb-12">
           <div className="max-w-6xl mx-auto flex justify-center gap-8 lg:gap-10 items-start">
             <main className="flex-1 min-w-0">{children}</main>
             {showRightSidebar && <RightSidebar />}
@@ -371,9 +371,9 @@ export default function Layout({
 
       {/* Mobile Bottom Navigation */}
       <nav
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t px-2 py-1.5 flex items-center justify-around backdrop-blur-md"
+        className="md:hidden fixed bottom-0 inset-x-0 h-16 z-50 border-t px-1 grid grid-cols-5 items-center backdrop-blur-md"
         style={{
-          backgroundColor: "color-mix(in srgb, var(--surface) 94%, transparent)",
+          backgroundColor: "color-mix(in srgb, var(--surface) 95%, transparent)",
           borderColor: "var(--border)",
         }}
         aria-label="Mobile navigation"
@@ -395,14 +395,14 @@ export default function Layout({
               key={item.to}
               to={item.to}
               end={item.end}
-              className="flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[11px] font-medium"
+              className="flex flex-col items-center justify-center gap-0.5 py-1 px-2 mx-0.5 rounded-xl text-[11px] font-semibold min-h-[40px]"
               style={({ isActive }) => ({
                 color: isActive ? "var(--accent-ink)" : "var(--text-secondary)",
                 backgroundColor: isActive ? "var(--accent-soft)" : "transparent",
               })}
             >
               <Icon size={18} />
-              <span>{item.label}</span>
+              <span className="truncate">{item.label}</span>
             </NavLink>
           );
         })}

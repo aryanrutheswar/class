@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import {
   AlertCircle,
   ArrowDown,
+  ArrowLeft,
   Download,
   Image as ImageIcon,
   Loader2,
@@ -106,6 +107,9 @@ export default function MessagesPage() {
   const [uploadingMedia, setUploadingMedia] = useState(false);
   const [lightboxItems, setLightboxItems] = useState([]);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [mobileShowChat, setMobileShowChat] = useState(() =>
+    Boolean(searchParams.get("conv"))
+  );
 
   const imageInputRef = useRef(null);
   const videoInputRef = useRef(null);
@@ -541,6 +545,7 @@ export default function MessagesPage() {
     setGroupName("");
     await loadConversations();
     setActiveId(conv.id);
+    setMobileShowChat(true);
     setSearchParams({ conv: String(conv.id) });
   };
 
@@ -614,10 +619,12 @@ export default function MessagesPage() {
 
   return (
     <Layout showRightSidebar={false}>
-      <div className="cc-card cc-no-pop overflow-hidden grid grid-cols-1 md:grid-cols-12 h-[calc(100vh-9.5rem)] min-h-[520px]">
+      <div className="cc-card cc-no-pop overflow-hidden grid grid-cols-1 md:grid-cols-12 max-md:h-[calc(100dvh-10.5rem)] md:h-[calc(100vh-9.5rem)] max-md:min-h-[420px] md:min-h-[520px]">
         {/* Left: Conversation List */}
         <aside
-          className="md:col-span-4 border-b md:border-b-0 md:border-r flex flex-col max-h-60 md:max-h-none"
+          className={`${
+            mobileShowChat ? "hidden md:flex" : "flex"
+          } md:col-span-4 md:border-r flex-col min-h-0`}
           style={{ borderColor: "var(--border)" }}
         >
           <div
@@ -628,7 +635,7 @@ export default function MessagesPage() {
             <button
               type="button"
               onClick={openNewChatModal}
-              className="cc-btn-accent px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1 cursor-pointer"
+              className="cc-btn-accent px-3 py-1.5 max-md:min-h-[40px] rounded-xl text-xs font-semibold flex items-center gap-1 cursor-pointer shrink-0"
             >
               <Plus size={14} />
               <span>New Chat</span>
@@ -650,9 +657,10 @@ export default function MessagesPage() {
                     type="button"
                     onClick={() => {
                       setActiveId(conv.id);
+                      setMobileShowChat(true);
                       setSearchParams({ conv: String(conv.id) });
                     }}
-                    className="w-full p-3.5 text-left flex items-center gap-3 cursor-pointer transition-colors"
+                    className="w-full p-3.5 text-left flex items-center gap-3 cursor-pointer transition-colors max-md:min-h-[60px]"
                     style={{
                       backgroundColor: active
                         ? "var(--accent-soft)"
@@ -716,7 +724,11 @@ export default function MessagesPage() {
         </aside>
 
         {/* Right: Active Chat */}
-        <section className="md:col-span-8 flex flex-col min-h-0 relative">
+        <section
+          className={`${
+            mobileShowChat ? "flex" : "hidden md:flex"
+          } md:col-span-8 flex-col min-h-0 relative`}
+        >
           {!activeConversation ? (
             <div
               className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-3"
@@ -734,17 +746,30 @@ export default function MessagesPage() {
           ) : (
             <>
               <div
-                className="p-4 border-b flex items-center justify-between"
+                className="p-3 md:p-4 border-b flex items-center justify-between gap-2"
                 style={{ borderColor: "var(--border)" }}
               >
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2.5 md:gap-3 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => setMobileShowChat(false)}
+                    aria-label="Back to conversations"
+                    className="md:hidden w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border cursor-pointer"
+                    style={{
+                      backgroundColor: "var(--surface-elevated)",
+                      borderColor: "var(--border)",
+                      color: "var(--text-primary)",
+                    }}
+                  >
+                    <ArrowLeft size={16} />
+                  </button>
                   <Avatar
                     name={getConversationTitle(activeConversation)}
                     size="sm"
                     highlight
                   />
-                  <div>
-                    <div className="text-sm font-semibold">
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold truncate">
                       {getConversationTitle(activeConversation)}
                     </div>
                     <div
@@ -992,7 +1017,7 @@ export default function MessagesPage() {
 
               <form
                 onSubmit={handleSendText}
-                className="p-3.5 border-t flex items-center gap-2"
+                className="p-2.5 md:p-3.5 border-t flex items-center gap-1.5 md:gap-2"
                 style={{ borderColor: "var(--border)" }}
               >
                 <input
@@ -1073,13 +1098,13 @@ export default function MessagesPage() {
                   value={text}
                   onChange={(e) => handleTyping(e.target.value)}
                   placeholder="Write a message..."
-                  className="cc-input flex-1 px-3.5 py-2.5 text-sm"
+                  className="cc-input flex-1 min-w-0 px-3 md:px-3.5 py-2 md:py-2.5 text-sm"
                 />
 
                 <button
                   type="submit"
                   disabled={(!text.trim() && !pendingMedia) || uploadingMedia}
-                  className="cc-btn-accent px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  className="cc-btn-accent px-3 md:px-4 py-2 md:py-2.5 max-md:min-h-[40px] rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
                 >
                   {uploadingMedia ? (
                     <Loader2 size={14} className="animate-spin" />

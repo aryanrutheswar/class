@@ -84,7 +84,7 @@ export default function ExplorePage() {
 
   return (
     <Layout>
-      <div className="max-w-[680px] mx-auto space-y-6">
+      <div className="max-w-[680px] mx-auto space-y-3.5 md:space-y-6">
         {/* Search Header */}
         <div className="space-y-4">
           <div className="relative">
@@ -105,7 +105,7 @@ export default function ExplorePage() {
           {/* Reference Image 4 Horizontal Category Chips */}
           <div
             data-lenis-prevent
-            className="flex items-center gap-2 overflow-x-auto pb-1"
+            className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1"
           >
             {EXPLORE_CATEGORIES.map((cat) => {
               const active = category === cat;
@@ -114,7 +114,7 @@ export default function ExplorePage() {
                   key={cat}
                   type="button"
                   onClick={() => setCategory(cat)}
-                  className="px-3.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
+                  className="px-3.5 py-1.5 max-md:min-h-[40px] rounded-full text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
                   style={{
                     backgroundColor: active
                       ? "var(--accent-color)"
@@ -141,13 +141,13 @@ export default function ExplorePage() {
 
         {loading ? (
           <div
-            className="cc-card p-8 text-center text-sm"
+            className="cc-card p-4 md:p-8 rounded-2xl text-center text-sm"
             style={{ color: "var(--text-secondary)" }}
           >
             Searching...
           </div>
         ) : (
-          <div className="space-y-7">
+          <div className="space-y-3.5 md:space-y-7">
             {/* Profiles Section */}
             <section className="space-y-3">
               <h2
@@ -158,13 +158,13 @@ export default function ExplorePage() {
               </h2>
               {students.length === 0 ? (
                 <div
-                  className="cc-card p-6 text-center text-sm"
+                  className="cc-card p-4 md:p-6 rounded-2xl text-center text-sm"
                   style={{ color: "var(--text-secondary)" }}
                 >
                   No matching verified profiles found.
                 </div>
               ) : (
-                <div className="space-y-2.5">
+                <div className="space-y-3.5 md:space-y-2.5">
                   {students.map((s) => {
                     const exact =
                       normQuery.length > 0 &&
@@ -173,7 +173,7 @@ export default function ExplorePage() {
                     return (
                       <div
                         key={s.id}
-                        className="cc-card p-4 flex items-center justify-between gap-3"
+                        className="cc-card p-4 rounded-2xl flex items-center justify-between gap-3"
                       >
                         <Link
                           to={`/profile/${s.username}`}
@@ -214,7 +214,7 @@ export default function ExplorePage() {
                               <button
                                 type="button"
                                 onClick={() => handleMessage(s.id)}
-                                className="px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer border"
+                                className="px-3 py-1.5 max-md:min-h-[40px] rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer border"
                                 style={{
                                   backgroundColor: "var(--accent-soft)",
                                   color: "var(--accent-ink)",
@@ -226,7 +226,7 @@ export default function ExplorePage() {
                               </button>
                               <Link
                                 to={`/profile/${s.username}`}
-                                className="p-2 rounded-xl border transition-colors"
+                                className="p-2 max-md:min-h-[40px] max-md:min-w-[40px] flex items-center justify-center rounded-xl border transition-colors"
                                 style={{
                                   backgroundColor: "var(--surface-elevated)",
                                   borderColor: "var(--border)",
@@ -266,7 +266,7 @@ export default function ExplorePage() {
                 >
                   Achievements ({posts.length})
                 </h2>
-                <div className="space-y-4">
+                <div className="space-y-3.5 md:space-y-4">
                   {posts.map((post) => (
                     <PostCard
                       key={post.id}

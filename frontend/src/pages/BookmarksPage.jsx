@@ -16,8 +16,8 @@ export default function BookmarksPage() {
 
   return (
     <Layout>
-      <div className="max-w-[630px] mx-auto space-y-6">
-        <div className="cc-card p-5 flex items-center gap-3">
+      <div className="max-w-[630px] mx-auto space-y-3.5 md:space-y-6">
+        <div className="cc-card p-4 md:p-5 rounded-2xl flex items-center gap-3">
           <div
             className="w-10 h-10 rounded-xl flex items-center justify-center"
             style={{
@@ -36,15 +36,15 @@ export default function BookmarksPage() {
         </div>
 
         {loading ? (
-          <div className="cc-card p-8 text-center text-sm" style={{ color: "var(--text-secondary)" }}>
+          <div className="cc-card p-4 md:p-8 rounded-2xl text-center text-sm" style={{ color: "var(--text-secondary)" }}>
             Loading bookmarks...
           </div>
         ) : posts.length === 0 ? (
-          <div className="cc-card p-10 text-center text-sm" style={{ color: "var(--text-secondary)" }}>
+          <div className="cc-card p-4 md:p-10 rounded-2xl text-center text-sm" style={{ color: "var(--text-secondary)" }}>
             You haven&apos;t saved any achievements yet.
           </div>
         ) : (
-          <div className="space-y-4">
+          <div className="space-y-3.5 md:space-y-4">
             {posts.map((post) => (
               <PostCard
                 key={post.id}
