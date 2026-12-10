@@ -7,6 +7,7 @@ import {
   MessageCircle,
   Plus,
   Search,
+  Settings,
   User,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
@@ -20,6 +21,7 @@ export default function Layout({
   children,
   showRightSidebar = true,
   onCreateClick,
+  hideMobileChrome = false,
 }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
@@ -274,22 +276,38 @@ export default function Layout({
       <div className="flex-1 min-w-0 md:pl-20 lg:pl-64 flex flex-col min-h-screen">
         {/* Top Bar (Search Pill + Bell + Messages + Create a post Pill CTA) */}
         <header
-          className="sticky top-0 z-40 backdrop-blur-md border-b theme-transition"
+          className={`${
+            hideMobileChrome ? "hidden md:block" : "block"
+          } sticky top-0 z-40 backdrop-blur-md border-b theme-transition pt-[env(safe-area-inset-top)]`}
           style={{
-            backgroundColor: "color-mix(in srgb, var(--background) 94%, transparent)",
+            backgroundColor: "color-mix(in srgb, var(--background) 96%, transparent)",
             borderColor: "var(--border)",
           }}
         >
-          <div className="w-full px-3 sm:px-8 lg:px-10 h-14 md:h-16 flex items-center justify-between gap-2 md:gap-3">
+          <div className="w-full px-3.5 sm:px-8 lg:px-10 h-14 md:h-16 flex items-center justify-between gap-2 md:gap-3">
             <Link to="/" className="flex md:hidden items-center shrink-0">
               <ApolloLogo className="h-7 w-auto" />
             </Link>
 
-            <div className="flex-1 min-w-0 max-w-[165px] sm:max-w-none flex justify-center lg:justify-start">
+            <div className="hidden md:flex flex-1 min-w-0 justify-center lg:justify-start">
               <StudentSearchBar />
             </div>
 
             <div className="flex items-center gap-1.5 md:gap-2.5 shrink-0">
+              <Link
+                to="/explore"
+                className="md:hidden w-9 h-9 rounded-full flex items-center justify-center transition-colors shrink-0"
+                style={{
+                  backgroundColor: "var(--surface)",
+                  color: "var(--text-primary)",
+                  border: "1px solid var(--border)",
+                }}
+                aria-label="Search"
+                title="Search"
+              >
+                <Search size={17} />
+              </Link>
+
               <Link
                 to="/notifications"
                 className="relative w-9 h-9 md:w-auto md:h-auto md:p-2 rounded-full flex items-center justify-center transition-colors shrink-0"
@@ -334,10 +352,25 @@ export default function Layout({
                 onClick={handleCreate}
                 className="cc-btn-accent cc-pill-btn w-9 h-9 md:w-auto md:h-auto md:px-5 md:py-2 text-xs font-semibold cursor-pointer shrink-0"
                 aria-label="Create a post"
+                title="Create a post"
               >
                 <Plus size={16} />
-                <span className="hidden sm:inline">Create a post</span>
+                <span className="hidden md:inline">Create a post</span>
               </button>
+
+              <Link
+                to="/settings"
+                className="md:hidden w-9 h-9 rounded-full flex items-center justify-center transition-colors shrink-0"
+                style={{
+                  backgroundColor: "var(--surface)",
+                  color: "var(--text-primary)",
+                  border: "1px solid var(--border)",
+                }}
+                aria-label="Settings"
+                title="Settings"
+              >
+                <Settings size={17} />
+              </Link>
 
               <button
                 type="button"
@@ -361,7 +394,13 @@ export default function Layout({
         </header>
 
         {/* Three-Column Body */}
-        <div className="flex-1 w-full px-3 sm:px-8 lg:px-10 py-4 md:py-7 pb-24 md:pb-12">
+        <div
+          className={`flex-1 w-full ${
+            hideMobileChrome
+              ? "max-md:p-0 md:px-8 lg:px-10 md:py-7 md:pb-12"
+              : "px-3.5 sm:px-8 lg:px-10 py-3.5 md:py-7 pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-12"
+          }`}
+        >
           <div className="max-w-6xl mx-auto flex justify-center gap-8 lg:gap-10 items-start">
             <main className="flex-1 min-w-0">{children}</main>
             {showRightSidebar && <RightSidebar />}
@@ -370,43 +409,45 @@ export default function Layout({
       </div>
 
       {/* Mobile Bottom Navigation */}
-      <nav
-        className="md:hidden fixed bottom-0 inset-x-0 h-16 z-50 border-t px-1 grid grid-cols-5 items-center backdrop-blur-md"
-        style={{
-          backgroundColor: "color-mix(in srgb, var(--surface) 95%, transparent)",
-          borderColor: "var(--border)",
-        }}
-        aria-label="Mobile navigation"
-      >
-        {[
-          { to: "/", label: "Feed", icon: Home, end: true },
-          { to: "/explore", label: "Search", icon: Search },
-          { to: "/messages", label: "Messages", icon: MessageCircle },
-          { to: "/bookmarks", label: "Saved", icon: Bookmark },
-          {
-            to: user ? `/profile/${user.username}` : "/",
-            label: "Profile",
-            icon: User,
-          },
-        ].map((item) => {
-          const Icon = item.icon;
-          return (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              className="flex flex-col items-center justify-center gap-0.5 py-1 px-2 mx-0.5 rounded-xl text-[11px] font-semibold min-h-[40px]"
-              style={({ isActive }) => ({
-                color: isActive ? "var(--accent-ink)" : "var(--text-secondary)",
-                backgroundColor: isActive ? "var(--accent-soft)" : "transparent",
-              })}
-            >
-              <Icon size={18} />
-              <span className="truncate">{item.label}</span>
-            </NavLink>
-          );
-        })}
-      </nav>
+      {!hideMobileChrome && (
+        <nav
+          className="md:hidden fixed bottom-0 inset-x-0 z-50 border-t px-1 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] grid grid-cols-5 items-center backdrop-blur-md"
+          style={{
+            backgroundColor: "color-mix(in srgb, var(--surface) 96%, transparent)",
+            borderColor: "var(--border)",
+          }}
+          aria-label="Mobile navigation"
+        >
+          {[
+            { to: "/", label: "Feed", icon: Home, end: true },
+            { to: "/explore", label: "Search", icon: Search },
+            { to: "/messages", label: "Messages", icon: MessageCircle },
+            { to: "/bookmarks", label: "Saved", icon: Bookmark },
+            {
+              to: user ? `/profile/${user.username}` : "/",
+              label: "Profile",
+              icon: User,
+            },
+          ].map((item) => {
+            const Icon = item.icon;
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                className="flex flex-col items-center justify-center gap-0.5 py-1.5 px-2 mx-0.5 rounded-xl text-[11px] font-semibold min-h-[44px] transition-all active:scale-95"
+                style={({ isActive }) => ({
+                  color: isActive ? "var(--accent-ink)" : "var(--text-secondary)",
+                  backgroundColor: isActive ? "var(--accent-soft)" : "transparent",
+                })}
+              >
+                <Icon size={18} />
+                <span className="truncate">{item.label}</span>
+              </NavLink>
+            );
+          })}
+        </nav>
+      )}
     </div>
   );
 }

@@ -79,6 +79,28 @@ export default function DashboardPage() {
   return (
     <Layout onCreateClick={() => setShowModal(true)}>
       <div className="max-w-[630px] mx-auto space-y-3.5 md:space-y-6">
+        {/* Mobile Quick-Share Achievement Strip */}
+        <div
+          onClick={() => setShowModal(true)}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") setShowModal(true);
+          }}
+          className="md:hidden cc-card cc-no-pop p-3.5 rounded-2xl flex items-center gap-3 cursor-pointer active:scale-[0.99] transition-transform"
+        >
+          <Avatar name={user?.full_name || "You"} size="sm" highlight />
+          <span
+            className="flex-1 min-w-0 text-xs truncate"
+            style={{ color: "var(--text-secondary)" }}
+          >
+            Share an achievement, project, or win...
+          </span>
+          <span className="cc-btn-accent cc-pill-btn px-3.5 py-1.5 min-h-[36px] text-xs font-semibold shrink-0">
+            Post
+          </span>
+        </div>
+
         {/* Campus Circle Ring Strip (Reference Image 1 & 2) */}
         <section className="space-y-2.5">
           <div className="flex items-center justify-between px-1">

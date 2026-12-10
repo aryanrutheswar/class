@@ -12,7 +12,9 @@ import {
   Play,
   Plus,
   RefreshCw,
+  Search,
   Send,
+  Smile,
   Square,
   Users,
   Video,
@@ -110,6 +112,8 @@ export default function MessagesPage() {
   const [mobileShowChat, setMobileShowChat] = useState(() =>
     Boolean(searchParams.get("conv"))
   );
+  const [convSearch, setConvSearch] = useState("");
+  const [showEmojiBar, setShowEmojiBar] = useState(false);
 
   const imageInputRef = useRef(null);
   const videoInputRef = useRef(null);
@@ -617,9 +621,25 @@ export default function MessagesPage() {
       ? "Reconnecting..."
       : "Connecting...";
 
+  const filteredConversations = useMemo(() => {
+    const q = convSearch.trim().toLowerCase();
+    if (!q) return conversations;
+    return conversations.filter((conv) => {
+      const title = getConversationTitle(conv).toLowerCase();
+      const preview = (conv.last_message?.content || "").toLowerCase();
+      return title.includes(q) || preview.includes(q);
+    });
+  }, [conversations, convSearch, getConversationTitle]);
+
   return (
-    <Layout showRightSidebar={false}>
-      <div className="cc-card cc-no-pop overflow-hidden grid grid-cols-1 md:grid-cols-12 max-md:h-[calc(100dvh-10.5rem)] md:h-[calc(100vh-9.5rem)] max-md:min-h-[420px] md:min-h-[520px]">
+    <Layout showRightSidebar={false} hideMobileChrome={mobileShowChat}>
+      <div
+        className={`cc-card cc-no-pop overflow-hidden grid grid-cols-1 md:grid-cols-12 md:h-[calc(100vh-9.5rem)] md:min-h-[520px] ${
+          mobileShowChat
+            ? "max-md:fixed max-md:inset-0 max-md:z-[60] max-md:rounded-none max-md:border-0 max-md:h-dvh"
+            : "max-md:h-[calc(100dvh-10.5rem)] max-md:min-h-[420px]"
+        }`}
+      >
         {/* Left: Conversation List */}
         <aside
           className={`${
@@ -628,27 +648,68 @@ export default function MessagesPage() {
           style={{ borderColor: "var(--border)" }}
         >
           <div
-            className="p-4 border-b flex items-center justify-between"
+            className="p-3.5 md:p-4 border-b space-y-2.5"
             style={{ borderColor: "var(--border)" }}
           >
-            <h1 className="font-display font-bold text-base">Messages</h1>
-            <button
-              type="button"
-              onClick={openNewChatModal}
-              className="cc-btn-accent px-3 py-1.5 max-md:min-h-[40px] rounded-xl text-xs font-semibold flex items-center gap-1 cursor-pointer shrink-0"
-            >
-              <Plus size={14} />
-              <span>New Chat</span>
-            </button>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <h1 className="font-display font-bold text-base md:text-base">Messages</h1>
+                <span
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold"
+                  style={{
+                    backgroundColor:
+                      wsStatus === "live"
+                        ? "rgba(16, 185, 129, 0.12)"
+                        : "var(--surface-elevated)",
+                    color:
+                      wsStatus === "live" ? "#059669" : "var(--text-secondary)",
+                  }}
+                >
+                  <span
+                    className="w-1.5 h-1.5 rounded-full"
+                    style={{
+                      backgroundColor:
+                        wsStatus === "live" ? "#10b981" : "var(--text-muted)",
+                    }}
+                  />
+                  {statusLabel}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={openNewChatModal}
+                className="cc-btn-accent px-3 py-1.5 max-md:min-h-[38px] rounded-full text-xs font-semibold flex items-center gap-1 cursor-pointer shrink-0"
+              >
+                <Plus size={14} />
+                <span>New Chat</span>
+              </button>
+            </div>
+
+            <div className="relative">
+              <Search
+                size={14}
+                className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                style={{ color: "var(--text-muted)" }}
+              />
+              <input
+                type="text"
+                value={convSearch}
+                onChange={(e) => setConvSearch(e.target.value)}
+                placeholder="Search conversations..."
+                className="cc-input w-full pl-8 pr-3 py-1.5 text-xs rounded-full"
+              />
+            </div>
           </div>
 
           <div className="flex-1 overflow-y-auto divide-y" style={{ borderColor: "var(--border)" }}>
-            {conversations.length === 0 ? (
+            {filteredConversations.length === 0 ? (
               <div className="p-6 text-center text-xs" style={{ color: "var(--text-secondary)" }}>
-                No conversations yet. Start a direct or group chat!
+                {conversations.length === 0
+                  ? "No conversations yet. Start a direct or group chat!"
+                  : "No matching conversations."}
               </div>
             ) : (
-              conversations.map((conv) => {
+              filteredConversations.map((conv) => {
                 const active = conv.id === activeId;
                 const unread = unreadCounts[conv.id] || 0;
                 return (
@@ -746,7 +807,7 @@ export default function MessagesPage() {
           ) : (
             <>
               <div
-                className="p-3 md:p-4 border-b flex items-center justify-between gap-2"
+                className="p-3 md:p-4 max-md:pt-[calc(0.75rem+env(safe-area-inset-top))] border-b flex items-center justify-between gap-2"
                 style={{ borderColor: "var(--border)" }}
               >
                 <div className="flex items-center gap-2.5 md:gap-3 min-w-0">
@@ -1015,9 +1076,35 @@ export default function MessagesPage() {
                 </div>
               )}
 
+              {showEmojiBar && (
+                <div
+                  className="px-3 py-2 border-t flex items-center gap-2 overflow-x-auto no-scrollbar"
+                  style={{
+                    borderColor: "var(--border)",
+                    backgroundColor: "var(--surface-elevated)",
+                  }}
+                >
+                  {["👍", "❤️", "🎉", "🔥", "👏", "😂", "🙌", "✨", "🎓", "💯"].map(
+                    (emoji) => (
+                      <button
+                        key={emoji}
+                        type="button"
+                        onClick={() => {
+                          handleTyping(`${text}${emoji}`);
+                          setShowEmojiBar(false);
+                        }}
+                        className="w-9 h-9 rounded-full flex items-center justify-center text-lg hover:scale-110 transition-transform cursor-pointer shrink-0"
+                      >
+                        {emoji}
+                      </button>
+                    )
+                  )}
+                </div>
+              )}
+
               <form
                 onSubmit={handleSendText}
-                className="p-2.5 md:p-3.5 border-t flex items-center gap-1.5 md:gap-2"
+                className="p-2.5 md:p-3.5 max-md:pb-[calc(0.625rem+env(safe-area-inset-bottom))] border-t flex items-center gap-1.5 md:gap-2"
                 style={{ borderColor: "var(--border)" }}
               >
                 <input
@@ -1098,8 +1185,25 @@ export default function MessagesPage() {
                   value={text}
                   onChange={(e) => handleTyping(e.target.value)}
                   placeholder="Write a message..."
-                  className="cc-input flex-1 min-w-0 px-3 md:px-3.5 py-2 md:py-2.5 text-sm"
+                  className="cc-input flex-1 min-w-0 px-3 md:px-3.5 py-2 md:py-2.5 text-sm rounded-full"
                 />
+
+                <button
+                  type="button"
+                  onClick={() => setShowEmojiBar((v) => !v)}
+                  className="p-2 rounded-full border cursor-pointer shrink-0 transition-colors"
+                  style={{
+                    backgroundColor: showEmojiBar
+                      ? "var(--accent-soft)"
+                      : "var(--surface-elevated)",
+                    borderColor: "var(--border)",
+                    color: "var(--accent-ink)",
+                  }}
+                  title="Emoji"
+                  aria-label="Insert emoji"
+                >
+                  <Smile size={16} />
+                </button>
 
                 <button
                   type="submit"

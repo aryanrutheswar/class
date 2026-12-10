@@ -166,17 +166,17 @@ export default function CreatePostModal({ open, onClose, onCreated }) {
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-[60] bg-black/55 backdrop-blur-sm flex items-center justify-center md:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Create achievement post"
     >
       <div
         ref={cardRef}
-        className="cc-card cc-no-pop w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden"
+        className="cc-card cc-no-pop w-full md:max-w-lg max-md:h-dvh max-md:max-h-dvh md:max-h-[90vh] max-md:rounded-none max-md:border-0 flex flex-col overflow-hidden"
       >
         <div
-          className="px-5 py-4 border-b flex items-center justify-between shrink-0"
+          className="px-4 md:px-5 py-3.5 md:py-4 max-md:pt-[calc(0.875rem+env(safe-area-inset-top))] border-b flex items-center justify-between shrink-0"
           style={{ borderColor: "var(--border)" }}
         >
           <div className="flex items-center gap-2 font-display font-bold text-base">
@@ -194,7 +194,7 @@ export default function CreatePostModal({ open, onClose, onCreated }) {
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto">
+        <form onSubmit={handleSubmit} className="p-4 md:p-5 max-md:pb-[calc(1rem+env(safe-area-inset-bottom))] space-y-4 overflow-y-auto flex-1">
           {error && (
             <div className="p-3 rounded-xl text-xs font-medium bg-rose-500/10 border border-rose-500/30 text-rose-500">
               {error}

@@ -6,6 +6,7 @@ import {
   GraduationCap,
   Grid,
   MessageCircle,
+  Settings,
   UserCheck,
   UserPlus,
 } from "lucide-react";
@@ -133,7 +134,7 @@ export default function ProfilePage() {
                 </div>
 
                 <div className="flex-1 min-w-0 space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 max-md:text-center">
                     <div>
                       <div
                         className="text-sm font-semibold"
@@ -141,26 +142,40 @@ export default function ProfilePage() {
                       >
                         @{profile.username}
                       </div>
-                      <h1 className="font-display font-bold text-2xl">
+                      <h1 className="font-display font-bold text-xl sm:text-2xl">
                         {profile.full_name}
                       </h1>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center justify-center sm:justify-end gap-2">
                       {profile.is_self || profile.id === user?.id ? (
-                        <button
-                          type="button"
-                          onClick={() => setEditing((v) => !v)}
-                          className="px-4 py-2 max-md:min-h-[40px] rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer border"
-                          style={{
-                            backgroundColor: "var(--surface-elevated)",
-                            borderColor: "var(--border)",
-                            color: "var(--text-primary)",
-                          }}
-                        >
-                          <Edit3 size={14} />
-                          <span>{editing ? "Cancel" : "Edit Profile"}</span>
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setEditing((v) => !v)}
+                            className="px-4 py-2 max-md:min-h-[40px] rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer border"
+                            style={{
+                              backgroundColor: "var(--surface-elevated)",
+                              borderColor: "var(--border)",
+                              color: "var(--text-primary)",
+                            }}
+                          >
+                            <Edit3 size={14} />
+                            <span>{editing ? "Cancel" : "Edit Profile"}</span>
+                          </button>
+                          <Link
+                            to="/settings"
+                            className="md:hidden px-3.5 py-2 min-h-[40px] rounded-xl text-xs font-semibold flex items-center gap-1.5 border"
+                            style={{
+                              backgroundColor: "var(--accent-soft)",
+                              borderColor: "var(--accent-border)",
+                              color: "var(--accent-ink)",
+                            }}
+                          >
+                            <Settings size={14} />
+                            <span>Settings</span>
+                          </Link>
+                        </>
                       ) : (
                         <>
                           <button
@@ -200,18 +215,23 @@ export default function ProfilePage() {
                   </div>
 
                   {/* Instagram-style Stats Row */}
-                  <div className="flex items-center gap-6 text-sm">
+                  <div
+                    className="grid grid-cols-3 md:flex md:items-center gap-2 md:gap-6 text-sm max-md:p-3 max-md:rounded-2xl max-md:border max-md:text-center max-md:bg-[var(--surface-elevated)]"
+                    style={{
+                      borderColor: "var(--border)",
+                    }}
+                  >
                     <div>
-                      <span className="font-display font-bold">{profile.posts_count}</span>{" "}
-                      <span style={{ color: "var(--text-secondary)" }}>achievements</span>
+                      <span className="font-display font-bold block md:inline">{profile.posts_count}</span>{" "}
+                      <span className="text-xs md:text-sm" style={{ color: "var(--text-secondary)" }}>achievements</span>
                     </div>
                     <div>
-                      <span className="font-display font-bold">{profile.followers_count}</span>{" "}
-                      <span style={{ color: "var(--text-secondary)" }}>followers</span>
+                      <span className="font-display font-bold block md:inline">{profile.followers_count}</span>{" "}
+                      <span className="text-xs md:text-sm" style={{ color: "var(--text-secondary)" }}>followers</span>
                     </div>
                     <div>
-                      <span className="font-display font-bold">{profile.following_count}</span>{" "}
-                      <span style={{ color: "var(--text-secondary)" }}>following</span>
+                      <span className="font-display font-bold block md:inline">{profile.following_count}</span>{" "}
+                      <span className="text-xs md:text-sm" style={{ color: "var(--text-secondary)" }}>following</span>
                     </div>
                   </div>
 

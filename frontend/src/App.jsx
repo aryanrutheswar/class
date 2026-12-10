@@ -11,6 +11,8 @@ import MessagesPage from "./pages/MessagesPage";
 import NotificationsPage from "./pages/NotificationsPage";
 import ProfilePage from "./pages/ProfilePage";
 import RegisterPage from "./pages/RegisterPage";
+import SettingsPage from "./pages/SettingsPage";
+import AppearanceSettingsPage from "./pages/AppearanceSettingsPage";
 
 function FullscreenLoader() {
   return (
@@ -117,6 +119,22 @@ export default function App() {
               element={
                 <ProtectedRoute>
                   <ProfilePage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/settings"
+              element={
+                <ProtectedRoute>
+                  <SettingsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/settings/appearance"
+              element={
+                <ProtectedRoute>
+                  <AppearanceSettingsPage />
                 </ProtectedRoute>
               }
             />
