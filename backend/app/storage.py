@@ -9,8 +9,6 @@ import uuid
 from pathlib import Path
 from typing import Optional, Tuple
 
-import boto3
-from botocore.client import Config as BotoConfig
 from fastapi import HTTPException, status
 from PIL import Image, UnidentifiedImageError
 
@@ -197,6 +195,95 @@ def supabase_create_signed_url(
     return full_url
 
 
+def supabase_create_signed_upload_url(storage_key: str) -> str:
+    sb_url, sb_key, sb_bucket = get_supabase_config()
+    encoded_key = urllib.parse.quote(storage_key, safe="/")
+    endpoint = (
+        f"{sb_url}/storage/v1/object/upload/sign/"
+        f"{urllib.parse.quote(sb_bucket)}/{encoded_key}"
+    )
+    req = urllib.request.Request(
+        endpoint,
+        data=b"{}",
+        method="POST",
+        headers={
+            "Authorization": f"Bearer {sb_key}",
+            "apikey": sb_key,
+            "x-upsert": "true",
+            "Content-Type": "application/json",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            parsed = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="ignore")
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Supabase signed upload URL failed ({exc.code}): {body or exc.reason}",
+        ) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Supabase signed upload URL error: {exc}",
+        ) from exc
+
+    rel_url = parsed.get("url") or parsed.get("signedURL") or ""
+    if not rel_url:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Supabase did not return a signed upload URL.",
+        )
+    if rel_url.startswith("http"):
+        return rel_url
+    if not rel_url.startswith("/storage/v1"):
+        rel_url = f"/storage/v1{rel_url if rel_url.startswith('/') else '/' + rel_url}"
+    return f"{sb_url}{rel_url}"
+
+
+def supabase_head_and_peek(storage_key: str) -> Tuple[int, bytes]:
+    signed_url = supabase_create_signed_url(storage_key, expires_in=60)
+    req = urllib.request.Request(
+        signed_url,
+        method="GET",
+        headers={"Range": "bytes=0-63"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            header_bytes = resp.read(64)
+            content_range = resp.headers.get("Content-Range", "")
+            if "/" in content_range:
+                total_str = content_range.split("/")[-1].strip()
+                file_size = int(total_str)
+            else:
+                file_size = int(resp.headers.get("Content-Length") or len(header_bytes))
+            return file_size, header_bytes
+    except urllib.error.HTTPError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Uploaded object not found in Supabase storage ({exc.code})",
+        ) from exc
+
+
+def supabase_delete_object(storage_key: str) -> None:
+    sb_url, sb_key, sb_bucket = get_supabase_config()
+    encoded_key = urllib.parse.quote(storage_key, safe="/")
+    endpoint = f"{sb_url}/storage/v1/object/{urllib.parse.quote(sb_bucket)}/{encoded_key}"
+    req = urllib.request.Request(
+        endpoint,
+        method="DELETE",
+        headers={
+            "Authorization": f"Bearer {sb_key}",
+            "apikey": sb_key,
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            resp.read()
+    except Exception:
+        pass
+
+
 def get_local_storage_dir() -> Path:
     settings = get_settings()
     base = (BACKEND_ROOT / settings.media_local_dir).resolve()
@@ -216,6 +303,9 @@ def safe_local_path(storage_key: str) -> Path:
 
 
 def get_s3_client():
+    import boto3
+    from botocore.client import Config as BotoConfig
+
     settings = get_settings()
     kwargs = {
         "region_name": settings.aws_region or os.getenv("AWS_REGION") or "us-east-1",

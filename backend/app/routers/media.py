@@ -37,7 +37,10 @@ from app.storage import (
     safe_local_path,
     sanitize_filename,
     serialize_media_asset,
+    supabase_create_signed_upload_url,
     supabase_create_signed_url,
+    supabase_delete_object,
+    supabase_head_and_peek,
     supabase_upload_bytes,
 )
 
@@ -108,7 +111,7 @@ def get_media_config(current_user: User = Depends(get_verified_user)):
     backend = resolve_storage_backend()
     return {
         "storage_backend": backend,
-        "direct_upload_supported": backend == "s3",
+        "direct_upload_supported": backend in ("s3", "supabase"),
         "max_image_size_bytes": settings.max_image_size_bytes,
         "max_video_size_bytes": settings.max_video_size_bytes,
         "max_post_images": settings.max_post_images,
@@ -212,10 +215,10 @@ def presign_media_upload(
     db: Session = Depends(get_db),
 ):
     backend = resolve_storage_backend()
-    if backend != "s3":
+    if backend not in ("s3", "supabase"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Presigned direct uploads are only used when S3 storage is active",
+            detail="Presigned direct uploads are only used when cloud storage is active",
         )
     if payload.scope == "chat":
         _verify_chat_membership(db, current_user.id, payload.conversation_id)
@@ -232,16 +235,19 @@ def presign_media_upload(
     _check_size_limit(media_type, payload.file_size)
 
     storage_key = build_storage_key(payload.scope, current_user.id, ext)
-    client = get_s3_client()
-    upload_url = client.generate_presigned_url(
-        "put_object",
-        Params={
-            "Bucket": get_s3_bucket(),
-            "Key": storage_key,
-            "ContentType": mime_type,
-        },
-        ExpiresIn=600,
-    )
+    if backend == "supabase":
+        upload_url = supabase_create_signed_upload_url(storage_key)
+    else:
+        client = get_s3_client()
+        upload_url = client.generate_presigned_url(
+            "put_object",
+            Params={
+                "Bucket": get_s3_bucket(),
+                "Key": storage_key,
+                "ContentType": mime_type,
+            },
+            ExpiresIn=600,
+        )
     return {
         "upload_url": upload_url,
         "storage_key": storage_key,
@@ -259,10 +265,10 @@ def confirm_presigned_upload(
     db: Session = Depends(get_db),
 ):
     backend = resolve_storage_backend()
-    if backend != "s3":
+    if backend not in ("s3", "supabase"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="S3 storage is not active",
+            detail="Cloud storage is not active",
         )
     expected_prefix = f"{payload.scope}/{current_user.id}/"
     if not payload.storage_key.startswith(expected_prefix):
@@ -273,24 +279,30 @@ def confirm_presigned_upload(
     if payload.scope == "chat":
         _verify_chat_membership(db, current_user.id, payload.conversation_id)
 
-    client = get_s3_client()
-    bucket = get_s3_bucket()
-    try:
-        head = client.head_object(Bucket=bucket, Key=payload.storage_key)
-        file_size = int(head["ContentLength"])
-        obj_range = client.get_object(
-            Bucket=bucket, Key=payload.storage_key, Range="bytes=0-63"
-        )
-        header_bytes = obj_range["Body"].read(64)
-    except Exception:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Uploaded object not found in storage",
-        )
+    if backend == "supabase":
+        file_size, header_bytes = supabase_head_and_peek(payload.storage_key)
+    else:
+        client = get_s3_client()
+        bucket = get_s3_bucket()
+        try:
+            head = client.head_object(Bucket=bucket, Key=payload.storage_key)
+            file_size = int(head["ContentLength"])
+            obj_range = client.get_object(
+                Bucket=bucket, Key=payload.storage_key, Range="bytes=0-63"
+            )
+            header_bytes = obj_range["Body"].read(64)
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Uploaded object not found in storage",
+            )
 
     detected = detect_media_from_bytes(header_bytes)
     if detected is None:
-        client.delete_object(Bucket=bucket, Key=payload.storage_key)
+        if backend == "supabase":
+            supabase_delete_object(payload.storage_key)
+        else:
+            client.delete_object(Bucket=bucket, Key=payload.storage_key)
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Uploaded file failed content validation and was rejected",
@@ -300,7 +312,10 @@ def confirm_presigned_upload(
     try:
         _check_size_limit(media_type, file_size)
     except HTTPException:
-        client.delete_object(Bucket=bucket, Key=payload.storage_key)
+        if backend == "supabase":
+            supabase_delete_object(payload.storage_key)
+        else:
+            client.delete_object(Bucket=bucket, Key=payload.storage_key)
         raise
 
     asset = MediaAsset(
@@ -308,7 +323,7 @@ def confirm_presigned_upload(
         scope=payload.scope,
         conversation_id=payload.conversation_id if payload.scope == "chat" else None,
         media_type=media_type,
-        storage_backend="s3",
+        storage_backend=backend,
         storage_key=payload.storage_key,
         original_filename=sanitize_filename(payload.original_filename),
         mime_type=mime_type,
