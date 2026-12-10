@@ -3,6 +3,8 @@ import { useSearchParams } from "react-router-dom";
 import {
   AlertCircle,
   ArrowDown,
+  Download,
+  Image as ImageIcon,
   Loader2,
   Mic,
   Pause,
@@ -12,12 +14,14 @@ import {
   Send,
   Square,
   Users,
+  Video,
   X,
 } from "lucide-react";
 import Avatar from "../components/Avatar";
 import Layout from "../components/Layout";
+import MediaLightbox from "../components/MediaLightbox";
 import { useAuth } from "../context/AuthContext";
-import { apiFetch, getStoredToken } from "../utils/api";
+import { apiFetch, getStoredToken, uploadMediaFile, withMediaToken } from "../utils/api";
 
 function VoiceBubble({ message, isMine }) {
   const audioRef = useRef(null);
@@ -97,6 +101,14 @@ export default function MessagesPage() {
   const [sendError, setSendError] = useState("");
   const [wsStatus, setWsStatus] = useState("connecting");
   const [hasUnseenBelow, setHasUnseenBelow] = useState(false);
+  const [pendingMedia, setPendingMedia] = useState(null); // { file, type, previewUrl }
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadingMedia, setUploadingMedia] = useState(false);
+  const [lightboxItems, setLightboxItems] = useState([]);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+
+  const imageInputRef = useRef(null);
+  const videoInputRef = useRef(null);
 
   const wsRef = useRef(null);
   const endRef = useRef(null);
@@ -412,10 +424,78 @@ export default function MessagesPage() {
     }
   };
 
+  const handleSelectChatMedia = (type) => (e) => {
+    setSendError("");
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    const maxBytes = type === "image" ? 10 * 1024 * 1024 : 100 * 1024 * 1024;
+    if (file.size > maxBytes) {
+      setSendError(
+        `${type === "image" ? "Image" : "Video"} exceeds ${
+          type === "image" ? "10 MB" : "100 MB"
+        } limit.`
+      );
+      return;
+    }
+    if (pendingMedia?.previewUrl) {
+      URL.revokeObjectURL(pendingMedia.previewUrl);
+    }
+    setPendingMedia({
+      file,
+      type,
+      previewUrl: URL.createObjectURL(file),
+    });
+  };
+
+  const clearPendingMedia = () => {
+    if (pendingMedia?.previewUrl) {
+      URL.revokeObjectURL(pendingMedia.previewUrl);
+    }
+    setPendingMedia(null);
+    setUploadProgress(0);
+  };
+
   const handleSendText = async (e) => {
     e.preventDefault();
-    if (!activeId || !text.trim()) return;
+    if (!activeId || (!text.trim() && !pendingMedia) || uploadingMedia) return;
     const content = text.trim();
+
+    if (pendingMedia) {
+      const attachment = pendingMedia;
+      setSendError("");
+      setUploadingMedia(true);
+      setUploadProgress(0);
+      try {
+        const uploaded = await uploadMediaFile(attachment.file, {
+          scope: "chat",
+          conversationId: activeId,
+          onProgress: setUploadProgress,
+        });
+        clearPendingMedia();
+        setText("");
+        forceScrollRef.current = true;
+        const created = await apiFetch(`/api/conversations/${activeId}/messages`, {
+          method: "POST",
+          body: JSON.stringify({
+            content,
+            message_type: uploaded.media_type,
+            media_ids: [uploaded.id],
+          }),
+        });
+        setMessages((prev) =>
+          prev.some((m) => m.id === created.id) ? prev : [...prev, created]
+        );
+        updateConversationPreview(created);
+      } catch (err) {
+        setSendError(err.message || "Failed to send attachment");
+      } finally {
+        setUploadingMedia(false);
+        setUploadProgress(0);
+      }
+      return;
+    }
+
     setText("");
     await dispatchTextMessage(activeId, content);
   };
@@ -620,6 +700,10 @@ export default function MessagesPage() {
                         {conv.last_message
                           ? conv.last_message.message_type === "voice"
                             ? "Voice message"
+                            : conv.last_message.message_type === "image"
+                            ? "Photo"
+                            : conv.last_message.message_type === "video"
+                            ? "Video"
                             : conv.last_message.content
                           : `${conv.members.length} members`}
                       </p>
@@ -728,11 +812,76 @@ export default function MessagesPage() {
                         {m.message_type === "voice" ? (
                           <VoiceBubble message={m} isMine={isMine} />
                         ) : (
-                          <p className="whitespace-pre-wrap break-words">
-                            {m.content}
-                          </p>
+                          <div className="space-y-2">
+                            {Array.isArray(m.media) && m.media.length > 0 && (
+                              <div className="space-y-2">
+                                {m.media.map((asset) =>
+                                  asset.media_type === "image" ? (
+                                    <div key={asset.id} className="relative group">
+                                      <img
+                                        src={withMediaToken(asset.url)}
+                                        alt={asset.original_filename}
+                                        onClick={() => {
+                                          setLightboxItems([asset]);
+                                          setLightboxOpen(true);
+                                        }}
+                                        className="max-h-64 w-full rounded-xl object-cover cursor-pointer"
+                                      />
+                                      <a
+                                        href={withMediaToken(asset.download_url)}
+                                        download={asset.original_filename}
+                                        title="Download image"
+                                        aria-label="Download image"
+                                        className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-black/65 text-white opacity-90 hover:opacity-100"
+                                      >
+                                        <Download size={13} />
+                                      </a>
+                                    </div>
+                                  ) : (
+                                    <div key={asset.id} className="space-y-1">
+                                      <video
+                                        src={withMediaToken(asset.url)}
+                                        controls
+                                        muted
+                                        playsInline
+                                        preload="metadata"
+                                        className="max-h-64 w-full rounded-xl bg-black"
+                                      />
+                                      <a
+                                        href={withMediaToken(asset.download_url)}
+                                        download={asset.original_filename}
+                                        className="inline-flex items-center gap-1 text-[11px] opacity-80 hover:opacity-100 underline"
+                                      >
+                                        <Download size={11} />
+                                        Download video
+                                      </a>
+                                    </div>
+                                  )
+                                )}
+                              </div>
+                            )}
+                            {m.content && (
+                              <p className="whitespace-pre-wrap break-words">
+                                {m.content}
+                              </p>
+                            )}
+                          </div>
                         )}
                       </div>
+
+                      <span
+                        className="mt-1 text-[10px] px-1"
+                        style={{ color: "var(--text-muted)" }}
+                      >
+                        {new Date(
+                          m.created_at.endsWith("Z")
+                            ? m.created_at
+                            : `${m.created_at}Z`
+                        ).toLocaleTimeString([], {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </span>
 
                       {isMine && isSending && (
                         <span
@@ -783,11 +932,116 @@ export default function MessagesPage() {
                 </div>
               )}
 
+              {/* Pending Photo / Video Attachment Preview */}
+              {pendingMedia && (
+                <div
+                  className="mx-3.5 mb-2 p-2.5 rounded-2xl border flex items-center justify-between gap-3"
+                  style={{
+                    backgroundColor: "var(--surface-elevated)",
+                    borderColor: "var(--border)",
+                  }}
+                >
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    {pendingMedia.type === "image" ? (
+                      <img
+                        src={pendingMedia.previewUrl}
+                        alt={pendingMedia.file.name}
+                        className="w-14 h-14 rounded-xl object-cover shrink-0"
+                      />
+                    ) : (
+                      <video
+                        src={pendingMedia.previewUrl}
+                        muted
+                        playsInline
+                        className="w-16 h-14 rounded-xl object-cover bg-black shrink-0"
+                      />
+                    )}
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="text-xs font-semibold truncate">
+                        {pendingMedia.file.name}
+                      </div>
+                      <div className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
+                        {(pendingMedia.file.size / (1024 * 1024)).toFixed(2)} MB •{" "}
+                        {uploadingMedia ? `Uploading ${uploadProgress}%` : "Ready to send"}
+                      </div>
+                      {uploadingMedia && (
+                        <div className="h-1 w-full rounded-full overflow-hidden" style={{ backgroundColor: "var(--border)" }}>
+                          <div
+                            className="h-full transition-all duration-150"
+                            style={{
+                              width: `${uploadProgress}%`,
+                              backgroundColor: "var(--accent-color)",
+                            }}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={uploadingMedia}
+                    onClick={clearPendingMedia}
+                    aria-label="Cancel attachment"
+                    className="p-1.5 rounded-lg cursor-pointer"
+                    style={{ color: "var(--text-secondary)" }}
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+              )}
+
               <form
                 onSubmit={handleSendText}
                 className="p-3.5 border-t flex items-center gap-2"
                 style={{ borderColor: "var(--border)" }}
               >
+                <input
+                  ref={imageInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  onChange={handleSelectChatMedia("image")}
+                  className="hidden"
+                />
+                <input
+                  ref={videoInputRef}
+                  type="file"
+                  accept="video/mp4,video/webm,video/quicktime"
+                  onChange={handleSelectChatMedia("video")}
+                  className="hidden"
+                />
+
+                <button
+                  type="button"
+                  disabled={uploadingMedia}
+                  onClick={() => imageInputRef.current?.click()}
+                  className="p-2.5 rounded-xl border cursor-pointer shrink-0 transition-colors"
+                  style={{
+                    backgroundColor: "var(--surface-elevated)",
+                    borderColor: "var(--border)",
+                    color: "var(--accent-ink)",
+                  }}
+                  title="Attach photo"
+                  aria-label="Attach photo"
+                >
+                  <ImageIcon size={16} />
+                </button>
+
+                <button
+                  type="button"
+                  disabled={uploadingMedia}
+                  onClick={() => videoInputRef.current?.click()}
+                  className="p-2.5 rounded-xl border cursor-pointer shrink-0 transition-colors"
+                  style={{
+                    backgroundColor: "var(--surface-elevated)",
+                    borderColor: "var(--border)",
+                    color: "var(--accent-ink)",
+                  }}
+                  title="Attach video"
+                  aria-label="Attach video"
+                >
+                  <Video size={16} />
+                </button>
+
                 {!recording ? (
                   <button
                     type="button"
@@ -824,11 +1078,17 @@ export default function MessagesPage() {
 
                 <button
                   type="submit"
-                  disabled={!text.trim()}
+                  disabled={(!text.trim() && !pendingMedia) || uploadingMedia}
                   className="cc-btn-accent px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
-                  <Send size={14} />
-                  <span className="hidden sm:inline">Send</span>
+                  {uploadingMedia ? (
+                    <Loader2 size={14} className="animate-spin" />
+                  ) : (
+                    <Send size={14} />
+                  )}
+                  <span className="hidden sm:inline">
+                    {uploadingMedia ? `${uploadProgress}%` : "Send"}
+                  </span>
                 </button>
               </form>
             </>
@@ -926,6 +1186,13 @@ export default function MessagesPage() {
             </button>
           </form>
         </div>
+      )}
+      {lightboxOpen && (
+        <MediaLightbox
+          items={lightboxItems}
+          initialIndex={0}
+          onClose={() => setLightboxOpen(false)}
+        />
       )}
     </Layout>
   );

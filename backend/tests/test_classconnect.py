@@ -201,3 +201,124 @@ def test_social_features_chat_and_websocket(client: TestClient):
         assert rev2["event"] == "new_message"
         assert rev1["message"]["content"] == "Thanks! Let's team up."
         assert rev2["message"]["content"] == "Thanks! Let's team up."
+
+
+def _make_png_bytes(color=(16, 185, 129)) -> bytes:
+    import io
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.new("RGB", (64, 64), color=color).save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def test_media_uploads_posts_chat_and_access_control(client: TestClient):
+    s1 = _register_and_verify(client, uuid.uuid4().hex[:8])
+    s2 = _register_and_verify(client, uuid.uuid4().hex[:8])
+    s3 = _register_and_verify(client, uuid.uuid4().hex[:8])
+
+    h1 = {"Authorization": f"Bearer {s1['token']}"}
+    h2 = {"Authorization": f"Bearer {s2['token']}"}
+    h3 = {"Authorization": f"Bearer {s3['token']}"}
+
+    png_bytes = _make_png_bytes()
+    mp4_bytes = b"\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isomiso2mp41"
+
+    # Reject executable disguised as .jpg
+    bad_upload = client.post(
+        "/api/media/upload",
+        files={"file": ("malware.jpg", b"MZ\x90\x00\x03\x00\x00\x00\x04\x00\x00\x00", "image/jpeg")},
+        data={"scope": "post"},
+        headers=h1,
+    )
+    assert bad_upload.status_code == 400
+
+    # Upload 2 images + 1 video and attach to a single post
+    img1 = client.post(
+        "/api/media/upload",
+        files={"file": ("shot1.png", png_bytes, "image/png")},
+        data={"scope": "post"},
+        headers=h1,
+    )
+    assert img1.status_code == 201, img1.text
+    assert img1.json()["media_type"] == "image"
+    assert img1.json()["width"] == 64
+
+    img2 = client.post(
+        "/api/media/upload",
+        files={"file": ("shot2.png", _make_png_bytes((212, 175, 55)), "image/png")},
+        data={"scope": "post"},
+        headers=h1,
+    )
+    assert img2.status_code == 201
+
+    vid = client.post(
+        "/api/media/upload",
+        files={"file": ("demo.mp4", mp4_bytes, "video/mp4")},
+        data={"scope": "post"},
+        headers=h1,
+    )
+    assert vid.status_code == 201
+    assert vid.json()["media_type"] == "video"
+    assert vid.json()["mime_type"] == "video/mp4"
+
+    post_res = client.post(
+        "/api/posts",
+        json={
+            "title": "Campus Media Demo",
+            "content": "Photos and video attached",
+            "category": "Project",
+            "media_ids": [img1.json()["id"], img2.json()["id"], vid.json()["id"]],
+        },
+        headers=h1,
+    )
+    assert post_res.status_code == 201, post_res.text
+    assert len(post_res.json()["media"]) == 3
+
+    # Private conversation between s1 & s2
+    conv_res = client.post(
+        "/api/conversations",
+        json={"member_ids": [s2["user"]["id"]], "is_group": False},
+        headers=h1,
+    )
+    assert conv_res.status_code == 201
+    conv_id = conv_res.json()["id"]
+
+    # Unauthorized s3 cannot upload to s1/s2 conversation
+    unauth_up = client.post(
+        "/api/media/upload",
+        files={"file": ("intrude.png", png_bytes, "image/png")},
+        data={"scope": "chat", "conversation_id": str(conv_id)},
+        headers=h3,
+    )
+    assert unauth_up.status_code == 403
+
+    chat_img = client.post(
+        "/api/media/upload",
+        files={"file": ("notes.png", png_bytes, "image/png")},
+        data={"scope": "chat", "conversation_id": str(conv_id)},
+        headers=h1,
+    )
+    assert chat_img.status_code == 201
+    chat_media_id = chat_img.json()["id"]
+
+    with client.websocket_connect(f"/ws/chat?token={s2['token']}") as ws2:
+        msg_res = client.post(
+            f"/api/conversations/{conv_id}/messages",
+            json={
+                "content": "Check these notes",
+                "message_type": "image",
+                "media_ids": [chat_media_id],
+            },
+            headers=h1,
+        )
+        assert msg_res.status_code == 201
+        assert len(msg_res.json()["media"]) == 1
+        ws_ev = ws2.receive_json()
+        assert ws_ev["event"] == "new_message"
+        assert ws_ev["message"]["media"][0]["id"] == chat_media_id
+
+    # Private attachment access control: s2 allowed, s3 forbidden (403), anon unauthorized (401)
+    assert client.get(f"/api/media/{chat_media_id}/file", headers=h2).status_code == 200
+    assert client.get(f"/api/media/{chat_media_id}/file", headers=h3).status_code == 403
+    assert client.get(f"/api/media/{chat_media_id}/file").status_code == 401

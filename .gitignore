@@ -4,6 +4,7 @@ backend/.venv/
 *.pyc
 backend/.env
 backend/.pytest_cache/
+backend/media_uploads/
 
 # Node / Frontend
 frontend/node_modules/

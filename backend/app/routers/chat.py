@@ -6,6 +6,7 @@ from app.database import SessionLocal, get_db
 from app.models import (
     Conversation,
     ConversationMember,
+    MediaAsset,
     Message,
     Notification,
     User,
@@ -18,6 +19,7 @@ from app.schemas import (
     UserSummary,
 )
 from app.security import decode_access_token, get_verified_user
+from app.storage import serialize_media_asset
 from app.websocket_manager import ws_manager
 
 router = APIRouter(tags=["chat"])
@@ -33,6 +35,7 @@ def _serialize_message(msg: Message) -> MessageResponse:
         message_type=msg.message_type,
         voice_duration_sec=msg.voice_duration_sec,
         audio_data=msg.audio_data,
+        media=[serialize_media_asset(m) for m in (msg.media_assets or [])],
         created_at=msg.created_at,
     )
 
@@ -41,7 +44,7 @@ def _serialize_conversation(db: Session, conv: Conversation) -> ConversationResp
     members = [UserSummary.model_validate(m.user) for m in conv.members]
     last_msg = (
         db.query(Message)
-        .options(joinedload(Message.sender))
+        .options(joinedload(Message.sender), joinedload(Message.media_assets))
         .filter(Message.conversation_id == conv.id)
         .order_by(Message.id.desc())
         .first()
@@ -171,7 +174,7 @@ def get_messages(
         )
     msgs = (
         db.query(Message)
-        .options(joinedload(Message.sender))
+        .options(joinedload(Message.sender), joinedload(Message.media_assets))
         .filter(Message.conversation_id == conversation_id)
         .order_by(Message.created_at.asc(), Message.id.asc())
         .limit(200)
@@ -203,7 +206,8 @@ async def send_message(
             detail="You are not a member of this conversation",
         )
 
-    if payload.message_type == "text" and not payload.content.strip():
+    media_ids = list(dict.fromkeys(payload.media_ids or []))
+    if payload.message_type == "text" and not payload.content.strip() and not media_ids:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Message cannot be empty",
@@ -213,16 +217,59 @@ async def send_message(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Voice recording data is required",
         )
+    if payload.message_type in ("image", "video") and not media_ids:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Media attachment is required",
+        )
+
+    assets: List[MediaAsset] = []
+    if media_ids:
+        assets = (
+            db.query(MediaAsset)
+            .filter(
+                MediaAsset.id.in_(media_ids),
+                MediaAsset.uploader_id == current_user.id,
+                MediaAsset.scope == "chat",
+                MediaAsset.conversation_id == conversation_id,
+                MediaAsset.message_id.is_(None),
+            )
+            .all()
+        )
+        if len(assets) != len(media_ids):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="One or more chat attachments are invalid or unauthorized",
+            )
+
+    msg_type = payload.message_type
+    if assets and msg_type == "text":
+        msg_type = "video" if any(a.media_type == "video" for a in assets) else "image"
+
+    fallback_label = (
+        "Voice message"
+        if msg_type == "voice"
+        else "Video"
+        if msg_type == "video"
+        else "Photo"
+        if msg_type == "image"
+        else ""
+    )
 
     msg = Message(
         conversation_id=conversation_id,
         sender_id=current_user.id,
-        content=payload.content.strip() or ("Voice message" if payload.message_type == "voice" else ""),
-        message_type=payload.message_type,
+        content=payload.content.strip() or fallback_label,
+        message_type=msg_type,
         voice_duration_sec=payload.voice_duration_sec,
         audio_data=payload.audio_data,
     )
     db.add(msg)
+    db.flush()
+
+    for asset in assets:
+        asset.message_id = msg.id
+
     for uid in member_ids:
         if uid != current_user.id:
             db.add(
@@ -239,7 +286,7 @@ async def send_message(
 
     loaded = (
         db.query(Message)
-        .options(joinedload(Message.sender))
+        .options(joinedload(Message.sender), joinedload(Message.media_assets))
         .filter(Message.id == msg.id)
         .first()
     )

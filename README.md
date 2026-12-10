@@ -127,6 +127,21 @@ Open `http://localhost:5173` in your browser. Vite proxies `/api` and `/ws` requ
 - `GET/POST/DELETE /api/posts/*`, `like`, `bookmark`, `comments` — Achievement feed interactions
 - `GET/POST /api/conversations/*`, `WS /ws/chat` — Private/group real-time messaging & voice notes
 - `GET/POST /api/notifications/*` — Activity notifications
+- `GET /api/media/config`, `POST /api/media/upload`, `POST /api/media/presign`, `POST /api/media/confirm`, `GET /api/media/{media_id}/file` — Photo & video uploads, presigned S3 uploads, and authenticated delivery
+
+---
+
+## Photo & Video Storage Configuration
+
+- **Local Development (`MEDIA_STORAGE_BACKEND=auto`):** Stores uploaded images (`JPG`, `PNG`, `WEBP`, `GIF`, up to `10 MB`) and videos (`MP4`, `WEBM`, `MOV`, up to `100 MB`) in `backend/media_uploads/` and serves them only via authenticated `/api/media/{id}/file` checks.
+- **Production / Vercel (`S3_BUCKET` + `AWS_*`):** Configure an S3-compatible bucket (AWS S3, Cloudflare R2, Tigris, etc.) in Vercel Environment Variables:
+  - `S3_BUCKET`
+  - `AWS_REGION`
+  - `AWS_ACCESS_KEY_ID`
+  - `AWS_SECRET_ACCESS_KEY`
+  - `AWS_ENDPOINT_URL_S3` (optional, for R2/Tigris/MinIO)
+  - Optional limits: `MAX_IMAGE_SIZE_BYTES`, `MAX_VIDEO_SIZE_BYTES`, `MAX_POST_IMAGES`, `UPLOAD_RATE_LIMIT_PER_MINUTE`
+  - Remember to enable CORS (`PUT`, `GET`, `HEAD`) on your S3 bucket for direct browser uploads (`POST /api/media/presign` → `PUT` → `POST /api/media/confirm`).
 
 ---
 

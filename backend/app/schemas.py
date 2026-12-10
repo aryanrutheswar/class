@@ -117,13 +117,47 @@ class PublicProfileResponse(UserSummary):
     created_at: datetime
 
 
+# ---------- Media ----------
+
+class MediaAssetResponse(BaseModel):
+    id: int
+    media_type: Literal["image", "video"]
+    mime_type: str
+    original_filename: str
+    file_size: int
+    width: Optional[int] = None
+    height: Optional[int] = None
+    duration: Optional[int] = None
+    url: str
+    download_url: str
+    created_at: datetime
+
+
+class PresignUploadRequest(BaseModel):
+    filename: str = Field(min_length=1, max_length=255)
+    file_size: int = Field(gt=0)
+    scope: Literal["post", "chat"] = "post"
+    conversation_id: Optional[int] = None
+
+
+class ConfirmUploadRequest(BaseModel):
+    storage_key: str = Field(min_length=1, max_length=512)
+    original_filename: str = Field(min_length=1, max_length=255)
+    scope: Literal["post", "chat"] = "post"
+    conversation_id: Optional[int] = None
+    width: Optional[int] = None
+    height: Optional[int] = None
+    duration: Optional[int] = None
+
+
 # ---------- Posts & Comments ----------
 
 class PostCreateRequest(BaseModel):
     title: str = Field(min_length=3, max_length=180)
-    content: str = Field(min_length=3, max_length=4000)
+    content: str = Field(default="", max_length=4000)
     category: str = Field(default="Achievement", max_length=40)
     tags: str = Field(default="", max_length=255)
+    media_ids: List[int] = Field(default_factory=list)
 
 
 class CommentCreateRequest(BaseModel):
@@ -151,6 +185,7 @@ class PostResponse(BaseModel):
     bookmarks_count: int
     liked_by_me: bool
     bookmarked_by_me: bool
+    media: List[MediaAssetResponse] = Field(default_factory=list)
 
 
 # ---------- Messaging ----------
@@ -163,9 +198,10 @@ class ConversationCreateRequest(BaseModel):
 
 class MessageCreateRequest(BaseModel):
     content: str = Field(default="", max_length=4000)
-    message_type: Literal["text", "voice"] = "text"
+    message_type: Literal["text", "voice", "image", "video"] = "text"
     voice_duration_sec: Optional[int] = Field(default=None, ge=1, le=300)
     audio_data: Optional[str] = None
+    media_ids: List[int] = Field(default_factory=list)
 
 
 class MessageResponse(BaseModel):
@@ -177,6 +213,7 @@ class MessageResponse(BaseModel):
     message_type: str
     voice_duration_sec: Optional[int] = None
     audio_data: Optional[str] = None
+    media: List[MediaAssetResponse] = Field(default_factory=list)
     created_at: datetime
 
 

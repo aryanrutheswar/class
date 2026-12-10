@@ -19,6 +19,21 @@ class Settings(BaseSettings):
 
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
+    # Media Upload Limits & Storage
+    max_image_size_bytes: int = 10 * 1024 * 1024
+    max_video_size_bytes: int = 100 * 1024 * 1024
+    max_post_images: int = 10
+    upload_rate_limit_per_minute: int = 30
+
+    media_storage_backend: str = "auto"  # auto | local | s3
+    media_local_dir: str = "media_uploads"
+
+    aws_access_key_id: str = ""
+    aws_secret_access_key: str = ""
+    aws_region: str = "us-east-1"
+    aws_endpoint_url_s3: str = ""
+    s3_bucket: str = ""
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

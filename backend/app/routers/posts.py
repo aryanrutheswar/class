@@ -2,10 +2,12 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session, joinedload
 
+from app.config import get_settings
 from app.database import get_db
 from app.models import (
     Comment,
     Follow,
+    MediaAsset,
     Notification,
     Post,
     PostBookmark,
@@ -20,6 +22,7 @@ from app.schemas import (
     UserSummary,
 )
 from app.security import get_verified_user
+from app.storage import serialize_media_asset
 
 router = APIRouter(prefix="/api/posts", tags=["posts"])
 
@@ -41,6 +44,7 @@ def _serialize_post(post: Post, current_user_id: int) -> PostResponse:
         bookmarks_count=len(bookmarks),
         liked_by_me=any(l.user_id == current_user_id for l in likes),
         bookmarked_by_me=any(b.user_id == current_user_id for b in bookmarks),
+        media=[serialize_media_asset(m) for m in (post.media_assets or [])],
     )
 
 
@@ -57,6 +61,7 @@ def list_posts(
         joinedload(Post.likes),
         joinedload(Post.bookmarks),
         joinedload(Post.comments),
+        joinedload(Post.media_assets),
     )
 
     if tab == "following":
@@ -101,14 +106,58 @@ def create_post(
     current_user: User = Depends(get_verified_user),
     db: Session = Depends(get_db),
 ):
+    content_clean = payload.content.strip()
+    media_ids = list(dict.fromkeys(payload.media_ids or []))
+    if not content_clean and not media_ids:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Provide a caption or attach at least one photo/video",
+        )
+
+    assets: List[MediaAsset] = []
+    if media_ids:
+        settings = get_settings()
+        assets = (
+            db.query(MediaAsset)
+            .filter(
+                MediaAsset.id.in_(media_ids),
+                MediaAsset.uploader_id == current_user.id,
+                MediaAsset.scope == "post",
+                MediaAsset.post_id.is_(None),
+            )
+            .all()
+        )
+        if len(assets) != len(media_ids):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="One or more media attachments are invalid or already attached",
+            )
+        image_count = sum(1 for a in assets if a.media_type == "image")
+        video_count = sum(1 for a in assets if a.media_type == "video")
+        if image_count > settings.max_post_images:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Maximum {settings.max_post_images} images allowed per post",
+            )
+        if video_count > 1:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Only 1 video allowed per post",
+            )
+
     post = Post(
         author_id=current_user.id,
         title=payload.title.strip(),
-        content=payload.content.strip(),
+        content=content_clean,
         category=payload.category.strip() or "Achievement",
         tags=payload.tags.strip(),
     )
     db.add(post)
+    db.flush()
+
+    for asset in assets:
+        asset.post_id = post.id
+
     db.commit()
     db.refresh(post)
     loaded = (
@@ -118,6 +167,7 @@ def create_post(
             joinedload(Post.likes),
             joinedload(Post.bookmarks),
             joinedload(Post.comments),
+            joinedload(Post.media_assets),
         )
         .filter(Post.id == post.id)
         .first()

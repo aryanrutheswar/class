@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from app.config import get_settings
 from app.database import Base, engine
 import app.models  # noqa: F401
-from app.routers import auth, chat, notifications, posts, preferences, users
+from app.routers import auth, chat, media, notifications, posts, preferences, users
 
 settings = get_settings()
 
@@ -40,6 +40,7 @@ app.include_router(preferences.router)
 app.include_router(users.router)
 app.include_router(posts.router)
 app.include_router(chat.router)
+app.include_router(media.router)
 app.include_router(notifications.router)
 
 

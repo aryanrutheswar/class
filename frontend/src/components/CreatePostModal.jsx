@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
-import { Award, Loader2, Sparkles, X } from "lucide-react";
-import { apiFetch } from "../utils/api";
+import { Award, Image as ImageIcon, Loader2, Sparkles, Video, X } from "lucide-react";
+import { apiFetch, uploadMediaFile } from "../utils/api";
 import { prefersReducedMotion } from "../utils/theme";
 
 const CATEGORIES = [
@@ -13,14 +13,23 @@ const CATEGORIES = [
   "Certification",
 ];
 
+const MAX_POST_IMAGES = 10;
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
+
 export default function CreatePostModal({ open, onClose, onCreated }) {
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [category, setCategory] = useState("Achievement");
   const [tags, setTags] = useState("");
+  const [attachments, setAttachments] = useState([]); // { id, file, type, previewUrl, progress }
   const [posting, setPosting] = useState(false);
+  const [overallProgress, setOverallProgress] = useState(0);
   const [error, setError] = useState("");
+
   const cardRef = useRef(null);
+  const imageInputRef = useRef(null);
+  const videoInputRef = useRef(null);
 
   useEffect(() => {
     if (!open || prefersReducedMotion() || !cardRef.current) return;
@@ -31,21 +40,121 @@ export default function CreatePostModal({ open, onClose, onCreated }) {
     );
   }, [open]);
 
+  useEffect(() => {
+    return () => {
+      attachments.forEach((a) => {
+        if (a.previewUrl) URL.revokeObjectURL(a.previewUrl);
+      });
+    };
+  }, [attachments]);
+
   if (!open) return null;
+
+  const handleSelectImages = (e) => {
+    setError("");
+    const files = Array.from(e.target.files || []);
+    e.target.value = "";
+    if (!files.length) return;
+
+    const currentImages = attachments.filter((a) => a.type === "image").length;
+    if (currentImages + files.length > MAX_POST_IMAGES) {
+      setError(`Maximum ${MAX_POST_IMAGES} images allowed per post.`);
+      return;
+    }
+
+    const next = [];
+    for (const file of files) {
+      if (file.size > MAX_IMAGE_BYTES) {
+        setError(`"${file.name}" exceeds the 10 MB image limit.`);
+        return;
+      }
+      next.push({
+        id: `${Date.now()}-${Math.random()}`,
+        file,
+        type: "image",
+        previewUrl: URL.createObjectURL(file),
+      });
+    }
+    setAttachments((prev) => [...prev, ...next]);
+  };
+
+  const handleSelectVideo = (e) => {
+    setError("");
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    if (attachments.some((a) => a.type === "video")) {
+      setError("Only 1 video is allowed per post.");
+      return;
+    }
+    if (file.size > MAX_VIDEO_BYTES) {
+      setError(`"${file.name}" exceeds the 100 MB video limit.`);
+      return;
+    }
+    setAttachments((prev) => [
+      ...prev,
+      {
+        id: `${Date.now()}-${Math.random()}`,
+        file,
+        type: "video",
+        previewUrl: URL.createObjectURL(file),
+      },
+    ]);
+  };
+
+  const removeAttachment = (id) => {
+    setAttachments((prev) => {
+      const target = prev.find((a) => a.id === id);
+      if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((a) => a.id !== id);
+    });
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
+    if (!content.trim() && attachments.length === 0) {
+      setError("Add a caption or attach at least one photo or video.");
+      return;
+    }
+
     setPosting(true);
+    setOverallProgress(0);
     try {
+      const mediaIds = [];
+      for (let i = 0; i < attachments.length; i += 1) {
+        const item = attachments[i];
+        const uploaded = await uploadMediaFile(item.file, {
+          scope: "post",
+          onProgress: (pct) => {
+            const total = Math.round(((i + pct / 100) / attachments.length) * 100);
+            setOverallProgress(total);
+          },
+        });
+        mediaIds.push(uploaded.id);
+      }
+
       const created = await apiFetch("/api/posts", {
         method: "POST",
-        body: JSON.stringify({ title, content, category, tags }),
+        body: JSON.stringify({
+          title,
+          content,
+          category,
+          tags,
+          media_ids: mediaIds,
+        }),
+      });
+
+      attachments.forEach((a) => {
+        if (a.previewUrl) URL.revokeObjectURL(a.previewUrl);
       });
       setTitle("");
       setContent("");
       setTags("");
+      setAttachments([]);
       setCategory("Achievement");
+      setOverallProgress(0);
       if (onCreated) onCreated(created);
       onClose();
     } catch (err) {
@@ -64,10 +173,10 @@ export default function CreatePostModal({ open, onClose, onCreated }) {
     >
       <div
         ref={cardRef}
-        className="cc-card cc-no-pop w-full max-w-lg overflow-hidden"
+        className="cc-card cc-no-pop w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden"
       >
         <div
-          className="px-5 py-4 border-b flex items-center justify-between"
+          className="px-5 py-4 border-b flex items-center justify-between shrink-0"
           style={{ borderColor: "var(--border)" }}
         >
           <div className="flex items-center gap-2 font-display font-bold text-base">
@@ -85,7 +194,7 @@ export default function CreatePostModal({ open, onClose, onCreated }) {
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-4">
+        <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto">
           {error && (
             <div className="p-3 rounded-xl text-xs font-medium bg-rose-500/10 border border-rose-500/30 text-rose-500">
               {error}
@@ -157,14 +266,118 @@ export default function CreatePostModal({ open, onClose, onCreated }) {
             </label>
             <textarea
               id="modal-post-content"
-              required
-              minLength={3}
-              rows={4}
+              rows={3}
               value={content}
               onChange={(e) => setContent(e.target.value)}
               placeholder="Share what you built, learned, or accomplished..."
               className="cc-input w-full px-3.5 py-2.5 text-sm resize-y"
             />
+          </div>
+
+          {/* Photo & Video Attachments */}
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                ref={imageInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif"
+                multiple
+                onChange={handleSelectImages}
+                className="hidden"
+              />
+              <input
+                ref={videoInputRef}
+                type="file"
+                accept="video/mp4,video/webm,video/quicktime"
+                onChange={handleSelectVideo}
+                className="hidden"
+              />
+
+              <button
+                type="button"
+                disabled={posting}
+                onClick={() => imageInputRef.current?.click()}
+                className="px-3 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 border cursor-pointer"
+                style={{
+                  backgroundColor: "var(--surface-elevated)",
+                  borderColor: "var(--border)",
+                  color: "var(--text-primary)",
+                }}
+              >
+                <ImageIcon size={14} style={{ color: "var(--accent-ink)" }} />
+                <span>Add Photos (max 10)</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={posting}
+                onClick={() => videoInputRef.current?.click()}
+                className="px-3 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 border cursor-pointer"
+                style={{
+                  backgroundColor: "var(--surface-elevated)",
+                  borderColor: "var(--border)",
+                  color: "var(--text-primary)",
+                }}
+              >
+                <Video size={14} style={{ color: "var(--accent-ink)" }} />
+                <span>Add Video</span>
+              </button>
+            </div>
+
+            {attachments.length > 0 && (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                {attachments.map((item) => (
+                  <div
+                    key={item.id}
+                    className="relative rounded-xl overflow-hidden border aspect-square bg-black/5"
+                    style={{ borderColor: "var(--border)" }}
+                  >
+                    {item.type === "image" ? (
+                      <img
+                        src={item.previewUrl}
+                        alt={item.file.name}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <video
+                        src={item.previewUrl}
+                        controls
+                        muted
+                        playsInline
+                        className="w-full h-full object-cover"
+                      />
+                    )}
+                    <button
+                      type="button"
+                      disabled={posting}
+                      onClick={() => removeAttachment(item.id)}
+                      aria-label={`Remove ${item.file.name}`}
+                      className="absolute top-1.5 right-1.5 p-1 rounded-full bg-black/75 text-white cursor-pointer"
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {posting && attachments.length > 0 && (
+              <div className="space-y-1">
+                <div className="flex justify-between text-[11px]" style={{ color: "var(--text-secondary)" }}>
+                  <span>Uploading media...</span>
+                  <span>{overallProgress}%</span>
+                </div>
+                <div className="h-1.5 w-full rounded-full overflow-hidden" style={{ backgroundColor: "var(--surface-elevated)" }}>
+                  <div
+                    className="h-full transition-all duration-150"
+                    style={{
+                      width: `${overallProgress}%`,
+                      backgroundColor: "var(--accent-color)",
+                    }}
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="space-y-1.5">

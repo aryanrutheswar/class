@@ -103,6 +103,12 @@ class Post(Base):
     comments = relationship(
         "Comment", back_populates="post", cascade="all, delete-orphan"
     )
+    media_assets = relationship(
+        "MediaAsset",
+        back_populates="post",
+        order_by="MediaAsset.id.asc()",
+        cascade="all, delete-orphan",
+    )
 
 
 class PostLike(Base):
@@ -224,6 +230,12 @@ class Message(Base):
 
     conversation = relationship("Conversation", back_populates="messages")
     sender = relationship("User")
+    media_assets = relationship(
+        "MediaAsset",
+        back_populates="message",
+        order_by="MediaAsset.id.asc()",
+        cascade="all, delete-orphan",
+    )
 
 
 class Notification(Base):
@@ -243,3 +255,39 @@ class Notification(Base):
     created_at = Column(DateTime, nullable=False, default=utcnow, index=True)
 
     actor = relationship("User", foreign_keys=[actor_id])
+
+
+class MediaAsset(Base):
+    __tablename__ = "media_assets"
+
+    id = Column(Integer, primary_key=True, index=True)
+    uploader_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    scope = Column(String(16), nullable=False, default="post")  # post | chat
+    conversation_id = Column(
+        Integer,
+        ForeignKey("conversations.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    post_id = Column(
+        Integer, ForeignKey("posts.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    message_id = Column(
+        Integer, ForeignKey("messages.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    media_type = Column(String(16), nullable=False)  # image | video
+    storage_backend = Column(String(16), nullable=False, default="local")  # local | s3
+    storage_key = Column(String(512), unique=True, nullable=False)
+    original_filename = Column(String(255), nullable=False)
+    mime_type = Column(String(64), nullable=False)
+    file_size = Column(Integer, nullable=False)
+    width = Column(Integer, nullable=True)
+    height = Column(Integer, nullable=True)
+    duration = Column(Integer, nullable=True)
+    created_at = Column(DateTime, nullable=False, default=utcnow, index=True)
+
+    uploader = relationship("User")
+    post = relationship("Post", back_populates="media_assets")
+    message = relationship("Message", back_populates="media_assets")

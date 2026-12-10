@@ -20,6 +20,14 @@ export function setStoredToken(token) {
   }
 }
 
+export function withMediaToken(url) {
+  if (!url) return "";
+  const token = getStoredToken();
+  if (!token) return url;
+  const sep = url.includes("?") ? "&" : "?";
+  return `${url}${sep}token=${encodeURIComponent(token)}`;
+}
+
 export async function apiFetch(path, options = {}) {
   const token = getStoredToken();
   const headers = {
@@ -50,10 +58,111 @@ export async function apiFetch(path, options = {}) {
       (data && typeof data === "object" && (data.detail || data.message)) ||
       (typeof data === "string" && data) ||
       `Request failed (${response.status})`;
-    const err = new Error(Array.isArray(message) ? message[0]?.msg || "Validation error" : message);
+    const err = new Error(
+      Array.isArray(message) ? message[0]?.msg || "Validation error" : message
+    );
     err.status = response.status;
     throw err;
   }
 
   return data;
+}
+
+function xhrPut(url, file, contentType, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", url, true);
+    if (contentType) xhr.setRequestHeader("Content-Type", contentType);
+    xhr.upload.onprogress = (ev) => {
+      if (ev.lengthComputable && onProgress) {
+        onProgress(Math.round((ev.loaded / ev.total) * 100));
+      }
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve();
+      } else {
+        reject(new Error(`Direct storage upload failed (${xhr.status})`));
+      }
+    };
+    xhr.onerror = () => reject(new Error("Network error during storage upload"));
+    xhr.send(file);
+  });
+}
+
+function xhrMultipartUpload(formData, onProgress) {
+  return new Promise((resolve, reject) => {
+    const token = getStoredToken();
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/media/upload", true);
+    if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+    xhr.upload.onprogress = (ev) => {
+      if (ev.lengthComputable && onProgress) {
+        onProgress(Math.round((ev.loaded / ev.total) * 100));
+      }
+    };
+    xhr.onload = () => {
+      let data = null;
+      try {
+        data = JSON.parse(xhr.responseText);
+      } catch {
+        data = null;
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(data);
+      } else {
+        reject(
+          new Error(
+            (data && (data.detail || data.message)) ||
+              `Upload failed (${xhr.status})`
+          )
+        );
+      }
+    };
+    xhr.onerror = () => reject(new Error("Network error during upload"));
+    xhr.send(formData);
+  });
+}
+
+export async function uploadMediaFile(
+  file,
+  { scope = "post", conversationId = null, onProgress } = {}
+) {
+  let config = null;
+  try {
+    config = await apiFetch("/api/media/config");
+  } catch {
+    config = null;
+  }
+
+  // Use direct-to-S3 presigned PUT when S3 storage is configured (supports up to 100MB videos on Vercel)
+  if (config?.direct_upload_supported) {
+    const presign = await apiFetch("/api/media/presign", {
+      method: "POST",
+      body: JSON.stringify({
+        filename: file.name,
+        file_size: file.size,
+        scope,
+        conversation_id: conversationId,
+      }),
+    });
+    await xhrPut(presign.upload_url, file, presign.mime_type, onProgress);
+    return apiFetch("/api/media/confirm", {
+      method: "POST",
+      body: JSON.stringify({
+        storage_key: presign.storage_key,
+        original_filename: file.name,
+        scope,
+        conversation_id: conversationId,
+      }),
+    });
+  }
+
+  const formData = new FormData();
+  formData.append("file", file);
+  formData.append("scope", scope);
+  if (conversationId != null) {
+    formData.append("conversation_id", String(conversationId));
+  }
+  return xhrMultipartUpload(formData, onProgress);
 }

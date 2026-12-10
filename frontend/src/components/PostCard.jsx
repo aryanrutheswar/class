@@ -11,8 +11,9 @@ import {
   Trash2,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
-import { apiFetch } from "../utils/api";
+import { apiFetch, withMediaToken } from "../utils/api";
 import Avatar from "./Avatar";
+import MediaLightbox from "./MediaLightbox";
 
 export default function PostCard({ post, onUpdated, onDeleted }) {
   const { user } = useAuth();
@@ -22,6 +23,8 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
   const [commentText, setCommentText] = useState("");
   const [submittingComment, setSubmittingComment] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [lightboxIndex, setLightboxIndex] = useState(null);
+  const [brokenMediaIds, setBrokenMediaIds] = useState({});
 
   const isOwner = user?.id === post.author.id;
 
@@ -164,7 +167,7 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
       </div>
 
       {/* Achievement Body */}
-      <div className="px-5 pb-4 space-y-2.5">
+      <div className="px-5 pb-4 space-y-3">
         <div
           className="p-4 rounded-2xl border space-y-2"
           style={{
@@ -175,13 +178,113 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
           <h3 className="font-display font-bold text-base sm:text-lg leading-snug">
             {post.title}
           </h3>
-          <p
-            className="text-sm leading-relaxed whitespace-pre-wrap"
-            style={{ color: "var(--text-secondary)" }}
-          >
-            {post.content}
-          </p>
+          {post.content && (
+            <p
+              className="text-sm leading-relaxed whitespace-pre-wrap"
+              style={{ color: "var(--text-secondary)" }}
+            >
+              {post.content}
+            </p>
+          )}
         </div>
+
+        {/* Post Media Gallery (Images & Video) */}
+        {Array.isArray(post.media) && post.media.length > 0 && (() => {
+          const images = post.media.filter((m) => m.media_type === "image");
+          const videos = post.media.filter((m) => m.media_type === "video");
+          const visibleImages = images.slice(0, 4);
+          const extraCount = images.length - visibleImages.length;
+
+          return (
+            <div className="space-y-2.5">
+              {visibleImages.length > 0 && (
+                <div
+                  className={`grid gap-2 ${
+                    visibleImages.length === 1 ? "grid-cols-1" : "grid-cols-2"
+                  }`}
+                >
+                  {visibleImages.map((img, idx) => {
+                    const showMore = idx === 3 && extraCount > 0;
+                    const broken = brokenMediaIds[img.id];
+                    return (
+                      <button
+                        key={img.id}
+                        type="button"
+                        onClick={() => setLightboxIndex(idx)}
+                        className={`relative rounded-2xl overflow-hidden border cursor-pointer group ${
+                          visibleImages.length === 1
+                            ? "max-h-[460px]"
+                            : "aspect-square"
+                        }`}
+                        style={{
+                          borderColor: "var(--border)",
+                          backgroundColor: "var(--surface-elevated)",
+                        }}
+                      >
+                        {broken ? (
+                          <div
+                            className="w-full h-40 flex items-center justify-center text-xs"
+                            style={{ color: "var(--text-muted)" }}
+                          >
+                            Image unavailable
+                          </div>
+                        ) : (
+                          <img
+                            src={withMediaToken(img.url)}
+                            alt={img.original_filename}
+                            onError={() =>
+                              setBrokenMediaIds((p) => ({ ...p, [img.id]: true }))
+                            }
+                            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                          />
+                        )}
+                        {showMore && (
+                          <div className="absolute inset-0 bg-black/55 flex items-center justify-center text-white font-display font-bold text-xl">
+                            +{extraCount}
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {videos.map((vid) => (
+                <div
+                  key={vid.id}
+                  className="rounded-2xl overflow-hidden border bg-black"
+                  style={{ borderColor: "var(--border)" }}
+                >
+                  {brokenMediaIds[vid.id] ? (
+                    <div className="p-6 text-center text-xs text-zinc-400">
+                      Video unavailable
+                    </div>
+                  ) : (
+                    <video
+                      src={withMediaToken(vid.url)}
+                      controls
+                      muted
+                      playsInline
+                      preload="metadata"
+                      onError={() =>
+                        setBrokenMediaIds((p) => ({ ...p, [vid.id]: true }))
+                      }
+                      className="w-full max-h-[460px]"
+                    />
+                  )}
+                </div>
+              ))}
+
+              {lightboxIndex !== null && (
+                <MediaLightbox
+                  items={images}
+                  initialIndex={lightboxIndex}
+                  onClose={() => setLightboxIndex(null)}
+                />
+              )}
+            </div>
+          );
+        })()}
 
         {tagList.length > 0 && (
           <div className="flex flex-wrap gap-1.5 pt-0.5">
