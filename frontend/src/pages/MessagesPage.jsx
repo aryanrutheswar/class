@@ -232,6 +232,8 @@ export default function MessagesPage() {
   const [typingUsers, setTypingUsers] = useState({});
   const [showNewModal, setShowNewModal] = useState(false);
   const [students, setStudents] = useState([]);
+  const [studentQuery, setStudentQuery] = useState("");
+  const [searchingStudents, setSearchingStudents] = useState(false);
   const [selectedIds, setSelectedIds] = useState([]);
   const [groupName, setGroupName] = useState("");
   const [recording, setRecording] = useState(false);
@@ -674,11 +676,39 @@ export default function MessagesPage() {
     }
   };
 
-  const openNewChatModal = async () => {
+  const openNewChatModal = () => {
     setShowNewModal(true);
-    const list = await apiFetch("/api/users");
-    setStudents(list.filter((s) => s.id !== user?.id));
+    setStudentQuery("");
+    setStudents([]);
   };
+
+  useEffect(() => {
+    if (!showNewModal) return;
+    const trimmed = studentQuery.trim();
+    if (!trimmed) {
+      setStudents([]);
+      setSearchingStudents(false);
+      return;
+    }
+    let active = true;
+    setSearchingStudents(true);
+    const timer = setTimeout(async () => {
+      try {
+        const list = await apiFetch(`/api/users?q=${encodeURIComponent(trimmed)}`);
+        if (active && Array.isArray(list)) {
+          setStudents(list.filter((s) => s.id !== user?.id));
+        }
+      } catch {
+        if (active) setStudents([]);
+      } finally {
+        if (active) setSearchingStudents(false);
+      }
+    }, 220);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [showNewModal, studentQuery, user?.id]);
 
   const handleCreateConversation = async (e) => {
     e.preventDefault();
@@ -1268,6 +1298,21 @@ export default function MessagesPage() {
               </button>
             </div>
 
+            <div className="relative">
+              <Search
+                size={14}
+                className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                style={{ color: "var(--text-muted)" }}
+              />
+              <input
+                type="text"
+                value={studentQuery}
+                onChange={(e) => setStudentQuery(e.target.value)}
+                placeholder="Search by name or @username..."
+                className="cc-input w-full pl-9 pr-3.5 py-2 text-sm"
+              />
+            </div>
+
             {selectedIds.length > 1 && (
               <input
                 type="text"
@@ -1279,9 +1324,17 @@ export default function MessagesPage() {
             )}
 
             <div className="max-h-60 overflow-y-auto space-y-2">
-              {students.length === 0 ? (
+              {searchingStudents ? (
                 <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-                  No other verified students yet.
+                  Searching students...
+                </p>
+              ) : !studentQuery.trim() ? (
+                <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                  Type a classmate&apos;s name or @username to start a chat.
+                </p>
+              ) : students.length === 0 ? (
+                <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                  No matching students found.
                 </p>
               ) : (
                 students.map((s) => {

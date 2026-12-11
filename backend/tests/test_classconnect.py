@@ -404,3 +404,61 @@ def test_profile_picture_and_website_link(client: TestClient):
     assert removed.json()["avatar_url"] == ""
     pub_after = client.get(f"/api/users/{new_username}", headers=h2)
     assert pub_after.json()["avatar_url"] == ""
+
+
+def test_search_only_user_discovery_and_privacy(client: TestClient):
+    s1 = _register_and_verify(client, uuid.uuid4().hex[:8])
+    unique_tag = uuid.uuid4().hex[:8]
+    r2 = client.post(
+        "/api/auth/register",
+        json={
+            "username": f"hidden_{unique_tag}",
+            "email": f"hidden_{unique_tag}@apollo.edu",
+            "password": "Password123!",
+            "full_name": f"Hidden Scholar {unique_tag}",
+            "university": "Apollo University",
+            "major": "Cybersecurity",
+            "graduation_year": 2028,
+        },
+    )
+    assert r2.status_code in (200, 201), r2.text
+
+    h1 = {"Authorization": f"Bearer {s1['token']}"}
+
+    # Unauthenticated calls are rejected
+    assert client.get("/api/users?q=hidden").status_code == 401
+    assert client.get("/api/users/connections").status_code == 401
+
+    # Empty or whitespace search must not list registered users
+    assert client.get("/api/users", headers=h1).json() == []
+    assert client.get("/api/users?q=   ", headers=h1).json() == []
+
+    # Connections must not include newly registered unfollowed users
+    connections = client.get("/api/users/connections", headers=h1).json()
+    assert all(u["username"] != f"hidden_{unique_tag}" for u in connections)
+
+    # University-only query does not dump all students
+    uni_res = client.get("/api/users?q=Apollo", headers=h1).json()
+    assert all(u["username"] != f"hidden_{unique_tag}" for u in uni_res)
+
+    # Exact & partial search by name and username finds the user without exposing email/password
+    for q in (
+        f"hidden_{unique_tag}",
+        f"hid_{unique_tag}"[:4] + unique_tag[:4],
+        f"Hidden Scholar {unique_tag}",
+        f"Scholar {unique_tag}",
+    ):
+        if q.startswith("hid_"):
+            q = f"hidden_{unique_tag[:4]}"
+        found = client.get(f"/api/users?q={q}", headers=h1).json()
+        match = [u for u in found if u["username"] == f"hidden_{unique_tag}"]
+        assert len(match) == 1
+        assert "email" not in match[0]
+        assert "password_hash" not in match[0]
+
+    # Public profile opens cleanly without exposing sensitive fields
+    prof = client.get(f"/api/users/hidden_{unique_tag}", headers=h1)
+    assert prof.status_code == 200
+    assert prof.json()["username"] == f"hidden_{unique_tag}"
+    assert "email" not in prof.json()
+    assert "password_hash" not in prof.json()

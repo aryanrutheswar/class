@@ -35,25 +35,25 @@ export default function ExplorePage() {
 
   useEffect(() => {
     let active = true;
+    const trimmed = query.trim();
     const timer = setTimeout(async () => {
       setLoading(true);
       setError("");
       try {
-        const userParams = query.trim()
-          ? `?q=${encodeURIComponent(query.trim())}`
-          : "";
         const postQuery =
           category !== "All"
             ? category
-            : query.trim()
-            ? query.trim()
+            : trimmed
+            ? trimmed
             : "";
         const postParams = postQuery
           ? `?tab=all&q=${encodeURIComponent(postQuery)}`
           : "?tab=all";
 
         const [userList, postList] = await Promise.all([
-          apiFetch(`/api/users${userParams}`),
+          trimmed
+            ? apiFetch(`/api/users?q=${encodeURIComponent(trimmed)}`)
+            : Promise.resolve([]),
           apiFetch(`/api/posts${postParams}`),
         ]);
         if (active) {
@@ -65,7 +65,7 @@ export default function ExplorePage() {
       } finally {
         if (active) setLoading(false);
       }
-    }, 150);
+    }, 220);
     return () => {
       active = false;
       clearTimeout(timer);
@@ -161,7 +161,9 @@ export default function ExplorePage() {
                   className="cc-card p-4 md:p-6 rounded-2xl text-center text-sm"
                   style={{ color: "var(--text-secondary)" }}
                 >
-                  No matching verified profiles found.
+                  {normQuery
+                    ? "No matching student profiles found."
+                    : "Enter a student's name or @username above to search."}
                 </div>
               ) : (
                 <div className="space-y-3.5 md:space-y-2.5">

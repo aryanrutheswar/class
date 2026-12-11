@@ -27,7 +27,7 @@ class User(Base):
     username = Column(String(40), unique=True, nullable=False, index=True)
     email = Column(String(255), unique=True, nullable=False, index=True)
     password_hash = Column(String(255), nullable=False)
-    full_name = Column(String(100), nullable=False)
+    full_name = Column(String(100), nullable=False, index=True)
     bio = Column(Text, nullable=False, default="")
     avatar_url = Column(String(512), nullable=False, default="")
     website_url = Column(String(512), nullable=False, default="")

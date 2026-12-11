@@ -36,7 +36,7 @@ export default function DashboardPage() {
   };
 
   useEffect(() => {
-    apiFetch("/api/users")
+    apiFetch("/api/users/connections")
       .then((list) => {
         if (Array.isArray(list)) {
           setPeers(list.filter((u) => u.id !== user?.id).slice(0, 10));

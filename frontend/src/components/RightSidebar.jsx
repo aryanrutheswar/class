@@ -18,7 +18,7 @@ export default function RightSidebar() {
       setLoading(true);
       try {
         const [usersData, postsData] = await Promise.all([
-          apiFetch("/api/users").catch(() => []),
+          apiFetch("/api/users/connections").catch(() => []),
           apiFetch("/api/posts?tab=all").catch(() => []),
         ]);
         if (!active) return;
@@ -109,7 +109,7 @@ export default function RightSidebar() {
           </p>
         ) : classmates.length === 0 ? (
           <p className="text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-            No other verified classmates yet. Share ClassConnect with your peers to connect!
+            Search by exact name or @username to find and follow classmates.
           </p>
         ) : (
           <div className="space-y-3">

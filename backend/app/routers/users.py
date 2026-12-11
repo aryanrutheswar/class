@@ -17,26 +17,55 @@ def list_students(
     current_user: User = Depends(get_verified_user),
     db: Session = Depends(get_db),
 ):
-    query = db.query(User).filter(User.is_verified.is_(True))
-    if q and q.strip():
-        cleaned = q.strip().lstrip("@")
-        cleaned_lower = cleaned.lower()
-        like = f"%{cleaned}%"
-        query = query.filter(
-            or_(
-                User.username.ilike(like),
-                User.full_name.ilike(like),
-                User.major.ilike(like),
-                User.university.ilike(like),
-            )
-        )
-        exact_rank = case(
-            (func.lower(User.username) == cleaned_lower, 0),
-            (func.lower(User.full_name) == cleaned_lower, 1),
-            else_=2,
-        )
-        return query.order_by(exact_rank, User.full_name.asc()).limit(50).all()
-    return query.order_by(User.full_name.asc()).limit(50).all()
+    # Instagram-style discovery: never return all registered users when search is empty
+    if not q or not q.strip():
+        return []
+
+    cleaned = q.strip().lstrip("@")
+    if not cleaned:
+        return []
+    cleaned_lower = cleaned.lower()
+    like = f"%{cleaned}%"
+    prefix_like = f"{cleaned}%"
+
+    query = db.query(User).filter(
+        User.is_verified.is_(True),
+        or_(
+            User.username.ilike(like),
+            User.full_name.ilike(like),
+        ),
+    )
+    exact_rank = case(
+        (func.lower(User.username) == cleaned_lower, 0),
+        (func.lower(User.full_name) == cleaned_lower, 1),
+        (User.username.ilike(prefix_like), 2),
+        (User.full_name.ilike(prefix_like), 3),
+        else_=4,
+    )
+    return query.order_by(exact_rank, User.full_name.asc()).limit(25).all()
+
+
+@router.get("/connections", response_model=List[UserSummary])
+def list_connections(
+    current_user: User = Depends(get_verified_user),
+    db: Session = Depends(get_db),
+):
+    """Return only students the current user already follows."""
+    following_ids = [
+        row[0]
+        for row in db.query(Follow.following_id)
+        .filter(Follow.follower_id == current_user.id)
+        .all()
+    ]
+    if not following_ids:
+        return []
+    return (
+        db.query(User)
+        .filter(User.id.in_(following_ids), User.is_verified.is_(True))
+        .order_by(User.full_name.asc())
+        .limit(20)
+        .all()
+    )
 
 
 @router.put("/me", response_model=UserSummary)
