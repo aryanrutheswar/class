@@ -298,3 +298,28 @@ class MediaAsset(Base):
     uploader = relationship("User")
     post = relationship("Post", back_populates="media_assets")
     message = relationship("Message", back_populates="media_assets")
+
+
+class Story(Base):
+    __tablename__ = "stories"
+    __table_args__ = (
+        Index("ix_stories_author_expires", "author_id", "expires_at"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    author_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    media_asset_id = Column(
+        Integer, ForeignKey("media_assets.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    post_id = Column(
+        Integer, ForeignKey("posts.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    caption = Column(String(300), nullable=False, default="")
+    created_at = Column(DateTime, nullable=False, default=utcnow, index=True)
+    expires_at = Column(DateTime, nullable=False, index=True)
+
+    author = relationship("User")
+    media_asset = relationship("MediaAsset")
+    post = relationship("Post")

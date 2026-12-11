@@ -241,6 +241,7 @@ export default function MessagesPage() {
   const [voiceError, setVoiceError] = useState("");
   const [sendError, setSendError] = useState("");
   const [wsStatus, setWsStatus] = useState("connecting");
+  const [wsFailed, setWsFailed] = useState(false);
   const [hasUnseenBelow, setHasUnseenBelow] = useState(false);
   const [pendingMedia, setPendingMedia] = useState(null); // { file, type, previewUrl }
   const [uploadProgress, setUploadProgress] = useState(0);
@@ -422,6 +423,7 @@ export default function MessagesPage() {
         }
         attempt = 0;
         setWsStatus("live");
+        setWsFailed(false);
 
         // Fetch missed messages only on reconnect or if not recently synced
         if (Date.now() - lastSyncRef.current > 2000) {
@@ -486,6 +488,9 @@ export default function MessagesPage() {
         }
         if (disposed) return;
         setWsStatus("reconnecting");
+        if (attempt >= 2) {
+          setWsFailed(true);
+        }
         const delayMs = Math.min(15000, 1000 * Math.pow(2, attempt));
         attempt += 1;
         reconnectTimer = setTimeout(connect, delayMs);
@@ -792,12 +797,23 @@ export default function MessagesPage() {
     }
   };
 
-  const statusLabel =
-    wsStatus === "live"
-      ? "Live"
-      : wsStatus === "reconnecting"
-      ? "Reconnecting..."
-      : "Connecting...";
+  const getConversationAvatar = useCallback(
+    (conv) => {
+      if (!conv || conv.is_group) return "";
+      const other = conv.members.find((m) => m.id !== user?.id);
+      return other?.avatar_url || "";
+    },
+    [user?.id]
+  );
+
+  const getConversationHandle = useCallback(
+    (conv) => {
+      if (!conv || conv.is_group) return "";
+      const other = conv.members.find((m) => m.id !== user?.id);
+      return other?.username ? `@${other.username}` : "";
+    },
+    [user?.id]
+  );
 
   const filteredConversations = useMemo(() => {
     const q = convSearch.trim().toLowerCase();
@@ -832,26 +848,15 @@ export default function MessagesPage() {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <h1 className="font-display font-bold text-base md:text-base">Messages</h1>
-                <span
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold"
-                  style={{
-                    backgroundColor:
-                      wsStatus === "live"
-                        ? "rgba(16, 185, 129, 0.12)"
-                        : "var(--surface-elevated)",
-                    color:
-                      wsStatus === "live" ? "#059669" : "var(--text-secondary)",
-                  }}
-                >
+                {wsFailed && (
                   <span
-                    className="w-1.5 h-1.5 rounded-full"
-                    style={{
-                      backgroundColor:
-                        wsStatus === "live" ? "#10b981" : "var(--text-muted)",
-                    }}
-                  />
-                  {statusLabel}
-                </span>
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-500/10 text-amber-600"
+                    title="Real-time connection interrupted; retrying automatically"
+                  >
+                    <AlertCircle size={10} />
+                    Reconnecting
+                  </span>
+                )}
               </div>
               <button
                 type="button"
@@ -909,6 +914,7 @@ export default function MessagesPage() {
                   >
                     <Avatar
                       name={getConversationTitle(conv)}
+                      src={getConversationAvatar(conv)}
                       size="sm"
                       highlight={active}
                     />
@@ -1004,6 +1010,7 @@ export default function MessagesPage() {
                   </button>
                   <Avatar
                     name={getConversationTitle(activeConversation)}
+                    src={getConversationAvatar(activeConversation)}
                     size="sm"
                     highlight
                   />
@@ -1021,10 +1028,10 @@ export default function MessagesPage() {
                         </span>
                       ) : activeConversation.is_group ? (
                         <span>
-                          {activeConversation.members.length} participants • {statusLabel}
+                          {activeConversation.members.length} participants
                         </span>
                       ) : (
-                        <span>{statusLabel}</span>
+                        <span>{getConversationHandle(activeConversation)}</span>
                       )}
                     </div>
                   </div>
@@ -1353,7 +1360,7 @@ export default function MessagesPage() {
                       }}
                     >
                       <div className="flex items-center gap-2.5">
-                        <Avatar name={s.full_name} size="xs" />
+                        <Avatar name={s.full_name} src={s.avatar_url} size="xs" />
                         <div>
                           <div className="text-xs font-semibold">{s.full_name}</div>
                           <div

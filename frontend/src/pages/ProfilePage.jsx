@@ -15,11 +15,14 @@ import {
   Trash2,
   UserCheck,
   UserPlus,
+  X,
 } from "lucide-react";
 import Avatar from "../components/Avatar";
 import CreatePostModal from "../components/CreatePostModal";
+import CreateStoryModal from "../components/CreateStoryModal";
 import Layout from "../components/Layout";
 import PostCard from "../components/PostCard";
+import StoryViewerModal from "../components/StoryViewerModal";
 import { useAuth } from "../context/AuthContext";
 import { apiFetch, uploadMediaFile } from "../utils/api";
 
@@ -70,6 +73,14 @@ export default function ProfilePage() {
   const [error, setError] = useState("");
   const [editing, setEditing] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
+  const [userStories, setUserStories] = useState([]);
+  const [showStoryViewer, setShowStoryViewer] = useState(false);
+  const [showCreateStory, setShowCreateStory] = useState(false);
+  const [followModalMode, setFollowModalMode] = useState(null); // "followers" | "following" | null
+  const [followItems, setFollowItems] = useState([]);
+  const [followHasMore, setFollowHasMore] = useState(false);
+  const [followLoading, setFollowLoading] = useState(false);
+  const [unfollowingId, setUnfollowingId] = useState(null);
   const [form, setForm] = useState({
     full_name: "",
     username: "",
@@ -97,12 +108,14 @@ export default function ProfilePage() {
     setLoading(true);
     setError("");
     try {
-      const [prof, userPosts] = await Promise.all([
+      const [prof, userPosts, storiesList] = await Promise.all([
         apiFetch(`/api/users/${encodeURIComponent(username)}`),
         apiFetch(`/api/posts?tab=user&username=${encodeURIComponent(username)}`),
+        apiFetch(`/api/users/${encodeURIComponent(username)}/stories`).catch(() => []),
       ]);
       setProfile(prof);
       setPosts(userPosts);
+      setUserStories(Array.isArray(storiesList) ? storiesList : []);
       if (prof.is_self || prof.id === user?.id) {
         apiFetch("/api/posts?tab=bookmarks")
           .then(setSavedPosts)
@@ -144,6 +157,62 @@ export default function ProfilePage() {
       is_following: res.following,
       followers_count: res.followers_count,
     }));
+  };
+
+  const openFollowModal = async (mode) => {
+    if (!profile) return;
+    setFollowModalMode(mode);
+    setFollowItems([]);
+    setFollowHasMore(false);
+    setFollowLoading(true);
+    try {
+      const res = await apiFetch(
+        `/api/users/${encodeURIComponent(profile.username)}/${mode}?limit=30&offset=0`
+      );
+      setFollowItems(Array.isArray(res?.items) ? res.items : []);
+      setFollowHasMore(Boolean(res?.has_more));
+    } catch {
+      setFollowItems([]);
+    } finally {
+      setFollowLoading(false);
+    }
+  };
+
+  const loadMoreFollows = async () => {
+    if (!profile || !followModalMode || followLoading || !followHasMore) return;
+    setFollowLoading(true);
+    try {
+      const res = await apiFetch(
+        `/api/users/${encodeURIComponent(profile.username)}/${followModalMode}?limit=30&offset=${followItems.length}`
+      );
+      const next = Array.isArray(res?.items) ? res.items : [];
+      setFollowItems((prev) => [...prev, ...next]);
+      setFollowHasMore(Boolean(res?.has_more));
+    } finally {
+      setFollowLoading(false);
+    }
+  };
+
+  const handleUnfollowFromModal = async (targetUserId) => {
+    setUnfollowingId(targetUserId);
+    try {
+      const res = await apiFetch(`/api/users/${targetUserId}/follow`, {
+        method: "POST",
+      });
+      if (!res.following) {
+        setFollowItems((prev) => prev.filter((u) => u.id !== targetUserId));
+        setProfile((prev) =>
+          prev
+            ? {
+                ...prev,
+                following_count: Math.max(0, (prev.following_count || 1) - 1),
+              }
+            : prev
+        );
+      }
+    } finally {
+      setUnfollowingId(null);
+    }
   };
 
   const handleMessage = async () => {
@@ -305,12 +374,29 @@ export default function ProfilePage() {
               </div>
 
               <div className="flex items-center gap-5">
-                <Avatar
-                  name={profile.full_name}
-                  src={profile.avatar_url}
-                  size="xl"
-                  highlight
-                />
+                <button
+                  type="button"
+                  onClick={() => userStories.length > 0 && setShowStoryViewer(true)}
+                  className={`rounded-full p-0.5 shrink-0 ${
+                    userStories.length > 0 ? "cursor-pointer" : "cursor-default"
+                  }`}
+                  style={{
+                    border:
+                      userStories.length > 0
+                        ? "2.5px solid var(--accent-color)"
+                        : "2px solid transparent",
+                  }}
+                  aria-label={
+                    userStories.length > 0 ? "View active stories" : "Profile picture"
+                  }
+                >
+                  <Avatar
+                    name={profile.full_name}
+                    src={profile.avatar_url}
+                    size="xl"
+                    highlight
+                  />
+                </button>
                 <div className="flex-1 grid grid-cols-3 text-center gap-2">
                   <div>
                     <div className="font-display font-bold text-lg">
@@ -320,22 +406,30 @@ export default function ProfilePage() {
                       achievements
                     </div>
                   </div>
-                  <div>
+                  <button
+                    type="button"
+                    onClick={() => openFollowModal("followers")}
+                    className="cursor-pointer rounded-xl py-1 hover:opacity-80 transition-opacity"
+                  >
                     <div className="font-display font-bold text-lg">
                       {profile.followers_count}
                     </div>
                     <div className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
                       followers
                     </div>
-                  </div>
-                  <div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openFollowModal("following")}
+                    className="cursor-pointer rounded-xl py-1 hover:opacity-80 transition-opacity"
+                  >
                     <div className="font-display font-bold text-lg">
                       {profile.following_count}
                     </div>
                     <div className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
                       following
                     </div>
-                  </div>
+                  </button>
                 </div>
               </div>
 
@@ -433,12 +527,29 @@ export default function ProfilePage() {
             <section className="hidden md:block cc-card p-8 rounded-2xl space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center gap-6">
                 <div className="flex justify-center sm:justify-start">
-                  <Avatar
-                    name={profile.full_name}
-                    src={profile.avatar_url}
-                    size="xl"
-                    highlight
-                  />
+                  <button
+                    type="button"
+                    onClick={() => userStories.length > 0 && setShowStoryViewer(true)}
+                    className={`rounded-full p-0.5 shrink-0 ${
+                      userStories.length > 0 ? "cursor-pointer" : "cursor-default"
+                    }`}
+                    style={{
+                      border:
+                        userStories.length > 0
+                          ? "2.5px solid var(--accent-color)"
+                          : "2px solid transparent",
+                    }}
+                    aria-label={
+                      userStories.length > 0 ? "View active stories" : "Profile picture"
+                    }
+                  >
+                    <Avatar
+                      name={profile.full_name}
+                      src={profile.avatar_url}
+                      size="xl"
+                      highlight
+                    />
+                  </button>
                 </div>
 
                 <div className="flex-1 min-w-0 space-y-4">
@@ -533,14 +644,22 @@ export default function ProfilePage() {
                       <span className="font-display font-bold block md:inline">{profile.posts_count}</span>{" "}
                       <span className="text-xs md:text-sm" style={{ color: "var(--text-secondary)" }}>achievements</span>
                     </div>
-                    <div>
+                    <button
+                      type="button"
+                      onClick={() => openFollowModal("followers")}
+                      className="cursor-pointer hover:underline text-left max-md:text-center"
+                    >
                       <span className="font-display font-bold block md:inline">{profile.followers_count}</span>{" "}
                       <span className="text-xs md:text-sm" style={{ color: "var(--text-secondary)" }}>followers</span>
-                    </div>
-                    <div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openFollowModal("following")}
+                      className="cursor-pointer hover:underline text-left max-md:text-center"
+                    >
                       <span className="font-display font-bold block md:inline">{profile.following_count}</span>{" "}
                       <span className="text-xs md:text-sm" style={{ color: "var(--text-secondary)" }}>following</span>
-                    </div>
+                    </button>
                   </div>
 
                   {(profile.university || profile.major || profile.graduation_year) && (
@@ -930,8 +1049,125 @@ export default function ProfilePage() {
           setProfile((prev) =>
             prev ? { ...prev, posts_count: (prev.posts_count || 0) + 1 } : prev
           );
+          loadProfile();
         }}
       />
+
+      <CreateStoryModal
+        open={showCreateStory}
+        onClose={() => setShowCreateStory(false)}
+        onCreated={() => loadProfile()}
+      />
+
+      {showStoryViewer && userStories.length > 0 && profile && (
+        <StoryViewerModal
+          groups={[{ author: profile, stories: userStories }]}
+          initialGroupIndex={0}
+          onClose={() => setShowStoryViewer(false)}
+          onDeleted={(deletedId) => {
+            setUserStories((prev) => prev.filter((s) => s.id !== deletedId));
+          }}
+        />
+      )}
+
+      {/* Followers / Following Modal */}
+      {followModalMode && (
+        <div
+          className="fixed inset-0 z-[65] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={followModalMode === "followers" ? "Followers" : "Following"}
+        >
+          <div className="cc-card cc-no-pop w-full max-w-md max-h-[80vh] flex flex-col overflow-hidden rounded-2xl">
+            <div
+              className="px-5 py-4 border-b flex items-center justify-between"
+              style={{ borderColor: "var(--border)" }}
+            >
+              <h2 className="font-display font-bold text-base capitalize">
+                {followModalMode}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setFollowModalMode(null)}
+                aria-label="Close"
+                className="p-1.5 rounded-lg cursor-pointer"
+                style={{ color: "var(--text-secondary)" }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto divide-y" style={{ borderColor: "var(--border)" }}>
+              {followLoading && followItems.length === 0 ? (
+                <div className="p-6 text-center text-xs" style={{ color: "var(--text-secondary)" }}>
+                  Loading {followModalMode}...
+                </div>
+              ) : followItems.length === 0 ? (
+                <div className="p-8 text-center text-sm" style={{ color: "var(--text-secondary)" }}>
+                  {followModalMode === "followers"
+                    ? "No followers yet."
+                    : "Not following anyone yet."}
+                </div>
+              ) : (
+                followItems.map((item) => (
+                  <div
+                    key={item.id}
+                    className="p-3.5 flex items-center justify-between gap-3"
+                    style={{ borderColor: "var(--border)" }}
+                  >
+                    <Link
+                      to={`/profile/${item.username}`}
+                      onClick={() => setFollowModalMode(null)}
+                      className="flex items-center gap-3 min-w-0 flex-1 group"
+                    >
+                      <Avatar name={item.full_name} src={item.avatar_url} size="sm" />
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold truncate group-hover:underline">
+                          {item.full_name}
+                        </div>
+                        <div className="text-xs truncate" style={{ color: "var(--text-secondary)" }}>
+                          @{item.username}
+                        </div>
+                      </div>
+                    </Link>
+
+                    {followModalMode === "following" &&
+                      (profile?.is_self || profile?.id === user?.id) && (
+                        <button
+                          type="button"
+                          disabled={unfollowingId === item.id}
+                          onClick={() => handleUnfollowFromModal(item.id)}
+                          className="px-3 py-1.5 min-h-[34px] rounded-xl text-xs font-semibold border cursor-pointer shrink-0 disabled:opacity-50"
+                          style={{
+                            backgroundColor: "var(--surface-elevated)",
+                            borderColor: "var(--border)",
+                            color: "var(--text-primary)",
+                          }}
+                        >
+                          {unfollowingId === item.id ? "..." : "Unfollow"}
+                        </button>
+                      )}
+                  </div>
+                ))
+              )}
+
+              {followHasMore && (
+                <div className="p-3 text-center">
+                  <button
+                    type="button"
+                    disabled={followLoading}
+                    onClick={loadMoreFollows}
+                    className="text-xs font-semibold cursor-pointer hover:underline"
+                    style={{ color: "var(--accent-ink)" }}
+                  >
+                    {followLoading ? "Loading..." : "Load more"}
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </Layout>
   );
 }

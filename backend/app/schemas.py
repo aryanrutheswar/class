@@ -192,14 +192,14 @@ class MediaAssetResponse(BaseModel):
 class PresignUploadRequest(BaseModel):
     filename: str = Field(min_length=1, max_length=255)
     file_size: int = Field(gt=0)
-    scope: Literal["post", "chat", "avatar"] = "post"
+    scope: Literal["post", "chat", "avatar", "story"] = "post"
     conversation_id: Optional[int] = None
 
 
 class ConfirmUploadRequest(BaseModel):
     storage_key: str = Field(min_length=1, max_length=512)
     original_filename: str = Field(min_length=1, max_length=255)
-    scope: Literal["post", "chat", "avatar"] = "post"
+    scope: Literal["post", "chat", "avatar", "story"] = "post"
     conversation_id: Optional[int] = None
     width: Optional[int] = None
     height: Optional[int] = None
@@ -214,6 +214,29 @@ class PostCreateRequest(BaseModel):
     category: str = Field(default="Achievement", max_length=40)
     tags: str = Field(default="", max_length=255)
     media_ids: List[int] = Field(default_factory=list)
+    share_to_story: bool = False
+
+
+class StoryCreateRequest(BaseModel):
+    media_id: int
+    caption: str = Field(default="", max_length=300)
+    post_id: Optional[int] = None
+
+
+class StoryResponse(BaseModel):
+    id: int
+    author_id: int
+    author: UserSummary
+    media: MediaAssetResponse
+    post_id: Optional[int] = None
+    caption: str
+    created_at: datetime
+    expires_at: datetime
+
+
+class StoryGroupResponse(BaseModel):
+    author: UserSummary
+    stories: List[StoryResponse]
 
 
 class CommentCreateRequest(BaseModel):

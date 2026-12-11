@@ -1,3 +1,4 @@
+from datetime import timedelta
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session, joinedload
@@ -12,7 +13,9 @@ from app.models import (
     Post,
     PostBookmark,
     PostLike,
+    Story,
     User,
+    utcnow,
 )
 from app.schemas import (
     CommentCreateRequest,
@@ -157,6 +160,20 @@ def create_post(
 
     for asset in assets:
         asset.post_id = post.id
+
+    if payload.share_to_story and assets:
+        now = utcnow()
+        story_caption = (payload.title.strip() or content_clean)[:300]
+        db.add(
+            Story(
+                author_id=current_user.id,
+                media_asset_id=assets[0].id,
+                post_id=post.id,
+                caption=story_caption,
+                created_at=now,
+                expires_at=now + timedelta(hours=24),
+            )
+        )
 
     db.commit()
     db.refresh(post)

@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
-import { Award, Image as ImageIcon, Loader2, Sparkles, Video, X } from "lucide-react";
+import { Award, Camera, Image as ImageIcon, Loader2, Sparkles, Video, X } from "lucide-react";
 import { apiFetch, uploadMediaFile } from "../utils/api";
 import { prefersReducedMotion } from "../utils/theme";
+import CameraCaptureModal from "./CameraCaptureModal";
 
 const CATEGORIES = [
   "Achievement",
@@ -23,6 +24,8 @@ export default function CreatePostModal({ open, onClose, onCreated }) {
   const [category, setCategory] = useState("Achievement");
   const [tags, setTags] = useState("");
   const [attachments, setAttachments] = useState([]); // { id, file, type, previewUrl, progress }
+  const [shareToStory, setShareToStory] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
   const [posting, setPosting] = useState(false);
   const [overallProgress, setOverallProgress] = useState(0);
   const [error, setError] = useState("");
@@ -30,6 +33,7 @@ export default function CreatePostModal({ open, onClose, onCreated }) {
   const cardRef = useRef(null);
   const imageInputRef = useRef(null);
   const videoInputRef = useRef(null);
+  const mobileCameraInputRef = useRef(null);
 
   useEffect(() => {
     if (!open || prefersReducedMotion() || !cardRef.current) return;
@@ -103,6 +107,33 @@ export default function CreatePostModal({ open, onClose, onCreated }) {
     ]);
   };
 
+  const handleOpenCamera = () => {
+    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+    if (isMobile) {
+      mobileCameraInputRef.current?.click();
+    } else {
+      setCameraOpen(true);
+    }
+  };
+
+  const handleCapturedPhoto = (file) => {
+    if (!file) return;
+    const currentImages = attachments.filter((a) => a.type === "image").length;
+    if (currentImages + 1 > MAX_POST_IMAGES) {
+      setError(`Maximum ${MAX_POST_IMAGES} images allowed per post.`);
+      return;
+    }
+    setAttachments((prev) => [
+      ...prev,
+      {
+        id: `${Date.now()}-${Math.random()}`,
+        file,
+        type: "image",
+        previewUrl: URL.createObjectURL(file),
+      },
+    ]);
+  };
+
   const removeAttachment = (id) => {
     setAttachments((prev) => {
       const target = prev.find((a) => a.id === id);
@@ -143,6 +174,7 @@ export default function CreatePostModal({ open, onClose, onCreated }) {
           category,
           tags,
           media_ids: mediaIds,
+          share_to_story: shareToStory && mediaIds.length > 0,
         }),
       });
 
@@ -153,6 +185,7 @@ export default function CreatePostModal({ open, onClose, onCreated }) {
       setContent("");
       setTags("");
       setAttachments([]);
+      setShareToStory(false);
       setCategory("Achievement");
       setOverallProgress(0);
       if (onCreated) onCreated(created);
@@ -165,6 +198,7 @@ export default function CreatePostModal({ open, onClose, onCreated }) {
   };
 
   return (
+    <>
     <div
       className="fixed inset-0 z-[60] bg-black/55 backdrop-blur-sm flex items-center justify-center md:p-4"
       role="dialog"
@@ -292,6 +326,29 @@ export default function CreatePostModal({ open, onClose, onCreated }) {
                 onChange={handleSelectVideo}
                 className="hidden"
               />
+              <input
+                ref={mobileCameraInputRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                onChange={handleSelectImages}
+                className="hidden"
+              />
+
+              <button
+                type="button"
+                disabled={posting}
+                onClick={handleOpenCamera}
+                className="px-3 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 border cursor-pointer"
+                style={{
+                  backgroundColor: "var(--accent-soft)",
+                  borderColor: "var(--accent-border)",
+                  color: "var(--accent-ink)",
+                }}
+              >
+                <Camera size={14} />
+                <span>Camera</span>
+              </button>
 
               <button
                 type="button"
@@ -361,6 +418,29 @@ export default function CreatePostModal({ open, onClose, onCreated }) {
               </div>
             )}
 
+            {attachments.length > 0 && (
+              <label
+                className="flex items-center gap-2.5 p-3 rounded-xl border cursor-pointer text-xs font-semibold select-none"
+                style={{
+                  backgroundColor: shareToStory
+                    ? "var(--accent-soft)"
+                    : "var(--surface-elevated)",
+                  borderColor: shareToStory
+                    ? "var(--accent-border)"
+                    : "var(--border)",
+                  color: "var(--text-primary)",
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={shareToStory}
+                  onChange={(e) => setShareToStory(e.target.checked)}
+                  className="accent-[var(--accent-color)] w-4 h-4"
+                />
+                <span>Also share to my story (expires in 24h)</span>
+              </label>
+            )}
+
             {posting && attachments.length > 0 && (
               <div className="space-y-1">
                 <div className="flex justify-between text-[11px]" style={{ color: "var(--text-secondary)" }}>
@@ -426,5 +506,12 @@ export default function CreatePostModal({ open, onClose, onCreated }) {
         </form>
       </div>
     </div>
+
+    <CameraCaptureModal
+      open={cameraOpen}
+      onClose={() => setCameraOpen(false)}
+      onCapture={handleCapturedPhoto}
+    />
+    </>
   );
 }

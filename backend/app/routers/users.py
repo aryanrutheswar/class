@@ -152,6 +152,60 @@ def get_profile(
     )
 
 
+@router.get("/{username}/followers")
+def list_followers(
+    username: str,
+    limit: int = Query(default=30, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    current_user: User = Depends(get_verified_user),
+    db: Session = Depends(get_db),
+):
+    target = db.query(User).filter(User.username == username.strip().lower()).first()
+    if not target:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Student not found"
+        )
+    base_q = (
+        db.query(User)
+        .join(Follow, Follow.follower_id == User.id)
+        .filter(Follow.following_id == target.id, User.is_verified.is_(True))
+    )
+    total = base_q.count()
+    rows = base_q.order_by(Follow.created_at.desc()).offset(offset).limit(limit).all()
+    return {
+        "items": [UserSummary.model_validate(u) for u in rows],
+        "total": total,
+        "has_more": offset + len(rows) < total,
+    }
+
+
+@router.get("/{username}/following")
+def list_following(
+    username: str,
+    limit: int = Query(default=30, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    current_user: User = Depends(get_verified_user),
+    db: Session = Depends(get_db),
+):
+    target = db.query(User).filter(User.username == username.strip().lower()).first()
+    if not target:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Student not found"
+        )
+    base_q = (
+        db.query(User)
+        .join(Follow, Follow.following_id == User.id)
+        .filter(Follow.follower_id == target.id, User.is_verified.is_(True))
+    )
+    total = base_q.count()
+    rows = base_q.order_by(Follow.created_at.desc()).offset(offset).limit(limit).all()
+    return {
+        "items": [UserSummary.model_validate(u) for u in rows],
+        "total": total,
+        "has_more": offset + len(rows) < total,
+    }
+
+
 @router.post("/{user_id}/follow")
 def toggle_follow(
     user_id: int,

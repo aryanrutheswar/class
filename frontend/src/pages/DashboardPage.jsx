@@ -4,8 +4,10 @@ import gsap from "gsap";
 import { Plus, Search, Sparkles } from "lucide-react";
 import Avatar from "../components/Avatar";
 import CreatePostModal from "../components/CreatePostModal";
+import CreateStoryModal from "../components/CreateStoryModal";
 import Layout from "../components/Layout";
 import PostCard from "../components/PostCard";
+import StoryViewerModal from "../components/StoryViewerModal";
 import { useAuth } from "../context/AuthContext";
 import { apiFetch } from "../utils/api";
 import { prefersReducedMotion } from "../utils/theme";
@@ -15,6 +17,9 @@ export default function DashboardPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [posts, setPosts] = useState([]);
   const [peers, setPeers] = useState([]);
+  const [storyGroups, setStoryGroups] = useState([]);
+  const [showStoryModal, setShowStoryModal] = useState(false);
+  const [viewerGroupIndex, setViewerGroupIndex] = useState(null);
   const [tab, setTab] = useState("all");
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
@@ -35,6 +40,15 @@ export default function DashboardPage() {
     }
   };
 
+  const loadStories = useCallback(async () => {
+    try {
+      const list = await apiFetch("/api/stories");
+      if (Array.isArray(list)) setStoryGroups(list);
+    } catch {
+      // Ignore transient story fetch errors
+    }
+  }, []);
+
   useEffect(() => {
     apiFetch("/api/users/connections")
       .then((list) => {
@@ -43,7 +57,8 @@ export default function DashboardPage() {
         }
       })
       .catch(() => {});
-  }, [user?.id]);
+    loadStories();
+  }, [user?.id, loadStories]);
 
   const fetchPosts = useCallback(async () => {
     setLoading(true);
@@ -96,50 +111,118 @@ export default function DashboardPage() {
             data-lenis-prevent
             className="md:cc-card cc-no-pop md:p-3.5 md:rounded-2xl flex items-center gap-3.5 md:gap-4 overflow-x-auto no-scrollbar py-1"
           >
-            {/* Share own achievement ring */}
-            <button
-              type="button"
-              onClick={() => setShowModal(true)}
-              className="flex flex-col items-center gap-1.5 shrink-0 cursor-pointer group"
-            >
-              <div className="relative p-0.5 rounded-full border-2 border-dashed" style={{ borderColor: "var(--accent-color)" }}>
-                <Avatar name={user?.full_name || "You"} src={user?.avatar_url} size="md" />
-                <span
-                  className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full flex items-center justify-center border-2"
-                  style={{
-                    backgroundColor: "var(--accent-color)",
-                    color: "var(--accent-fg)",
-                    borderColor: "var(--surface)",
-                  }}
-                >
-                  <Plus size={11} strokeWidth={3} />
-                </span>
-              </div>
-              <span className="text-[11px] font-medium max-w-[64px] truncate">
-                Share
-              </span>
-            </button>
-
-            {peers.map((peer) => (
-              <Link
-                key={peer.id}
-                to={`/profile/${peer.username}`}
-                className="flex flex-col items-center gap-1.5 shrink-0 group"
-              >
-                <div
-                  className="p-0.5 rounded-full transition-transform group-hover:scale-105"
-                  style={{ border: "2px solid var(--accent-color)" }}
-                >
-                  <Avatar name={peer.full_name} src={peer.avatar_url} size="md" />
+            {/* Your Story ring */}
+            {(() => {
+              const myGroupIdx = storyGroups.findIndex(
+                (g) => g.author?.id === user?.id
+              );
+              const hasOwnStory = myGroupIdx !== -1;
+              return (
+                <div className="flex flex-col items-center gap-1.5 shrink-0 relative">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      hasOwnStory
+                        ? setViewerGroupIndex(myGroupIdx)
+                        : setShowStoryModal(true)
+                    }
+                    className="relative p-0.5 rounded-full cursor-pointer group"
+                    style={{
+                      border: hasOwnStory
+                        ? "2px solid var(--accent-color)"
+                        : "2px dashed var(--accent-color)",
+                    }}
+                    aria-label={hasOwnStory ? "View your story" : "Add to your story"}
+                  >
+                    <Avatar
+                      name={user?.full_name || "You"}
+                      src={user?.avatar_url}
+                      size="md"
+                    />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setShowStoryModal(true);
+                    }}
+                    aria-label="Create story"
+                    title="Add to your story"
+                    className="absolute bottom-5 -right-0.5 w-5 h-5 rounded-full flex items-center justify-center border-2 cursor-pointer"
+                    style={{
+                      backgroundColor: "var(--accent-color)",
+                      color: "var(--accent-fg)",
+                      borderColor: "var(--surface)",
+                    }}
+                  >
+                    <Plus size={11} strokeWidth={3} />
+                  </button>
+                  <span className="text-[11px] font-medium max-w-[64px] truncate">
+                    Your Story
+                  </span>
                 </div>
-                <span
-                  className="text-[11px] max-w-[64px] truncate"
-                  style={{ color: "var(--text-secondary)" }}
+              );
+            })()}
+
+            {/* Active Story Groups from Peers */}
+            {storyGroups
+              .map((grp, idx) => ({ grp, idx }))
+              .filter(({ grp }) => grp.author?.id !== user?.id)
+              .map(({ grp, idx }) => (
+                <button
+                  key={`story-${grp.author.id}`}
+                  type="button"
+                  onClick={() => setViewerGroupIndex(idx)}
+                  className="flex flex-col items-center gap-1.5 shrink-0 cursor-pointer group"
                 >
-                  {peer.full_name.split(" ")[0]}
-                </span>
-              </Link>
-            ))}
+                  <div
+                    className="p-0.5 rounded-full transition-transform group-hover:scale-105"
+                    style={{ border: "2px solid var(--accent-color)" }}
+                  >
+                    <Avatar
+                      name={grp.author.full_name}
+                      src={grp.author.avatar_url}
+                      size="md"
+                    />
+                  </div>
+                  <span
+                    className="text-[11px] font-medium max-w-[64px] truncate"
+                    style={{ color: "var(--text-primary)" }}
+                  >
+                    @{grp.author.username}
+                  </span>
+                </button>
+              ))}
+
+            {/* Connected Peers without Active Stories */}
+            {peers
+              .filter(
+                (peer) => !storyGroups.some((g) => g.author?.id === peer.id)
+              )
+              .map((peer) => (
+                <Link
+                  key={peer.id}
+                  to={`/profile/${peer.username}`}
+                  className="flex flex-col items-center gap-1.5 shrink-0 group"
+                >
+                  <div
+                    className="p-0.5 rounded-full transition-transform group-hover:scale-105"
+                    style={{ border: "1px solid var(--border)" }}
+                  >
+                    <Avatar
+                      name={peer.full_name}
+                      src={peer.avatar_url}
+                      size="md"
+                    />
+                  </div>
+                  <span
+                    className="text-[11px] max-w-[64px] truncate"
+                    style={{ color: "var(--text-secondary)" }}
+                  >
+                    {peer.full_name.split(" ")[0]}
+                  </span>
+                </Link>
+              ))}
 
             <Link
               to="/explore"
@@ -274,8 +357,26 @@ export default function DashboardPage() {
       <CreatePostModal
         open={showModal}
         onClose={closeModal}
-        onCreated={(created) => setPosts((prev) => [created, ...prev])}
+        onCreated={(created) => {
+          setPosts((prev) => [created, ...prev]);
+          loadStories();
+        }}
       />
+
+      <CreateStoryModal
+        open={showStoryModal}
+        onClose={() => setShowStoryModal(false)}
+        onCreated={() => loadStories()}
+      />
+
+      {viewerGroupIndex !== null && storyGroups.length > 0 && (
+        <StoryViewerModal
+          groups={storyGroups}
+          initialGroupIndex={viewerGroupIndex}
+          onClose={() => setViewerGroupIndex(null)}
+          onDeleted={() => loadStories()}
+        />
+      )}
     </Layout>
   );
 }

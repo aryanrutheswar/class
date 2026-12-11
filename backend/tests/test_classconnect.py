@@ -462,3 +462,132 @@ def test_search_only_user_discovery_and_privacy(client: TestClient):
     assert prof.json()["username"] == f"hidden_{unique_tag}"
     assert "email" not in prof.json()
     assert "password_hash" not in prof.json()
+
+
+def test_stories_followers_and_avatar_auth_me(client: TestClient):
+    from datetime import timedelta
+    from app.database import SessionLocal
+    from app.models import Story, utcnow
+
+    s1 = _register_and_verify(client, uuid.uuid4().hex[:8])
+    s2 = _register_and_verify(client, uuid.uuid4().hex[:8])
+    s3 = _register_and_verify(client, uuid.uuid4().hex[:8])
+
+    h1 = {"Authorization": f"Bearer {s1['token']}"}
+    h2 = {"Authorization": f"Bearer {s2['token']}"}
+    h3 = {"Authorization": f"Bearer {s3['token']}"}
+
+    # 1. Avatar sync in /api/auth/me and /api/auth/login
+    png_bytes = _make_png_bytes((212, 175, 55))
+    up_av = client.post(
+        "/api/media/upload",
+        files={"file": ("me.png", png_bytes, "image/png")},
+        data={"scope": "avatar"},
+        headers=h1,
+    )
+    assert up_av.status_code == 201
+    av_url = up_av.json()["url"]
+    assert client.put("/api/users/me", json={"avatar_url": av_url}, headers=h1).status_code == 200
+    assert client.get("/api/auth/me", headers=h1).json()["avatar_url"] == av_url
+    relogin = client.post(
+        "/api/auth/login",
+        json={"identifier": s1["user"]["username"], "password": s1["password"]},
+    )
+    assert relogin.status_code == 200
+    assert relogin.json()["user"]["avatar_url"] == av_url
+
+    # 2. Followers & Following lists + unfollow count update
+    assert client.post(f"/api/users/{s1['user']['id']}/follow", headers=h2).status_code == 200
+    followers = client.get(f"/api/users/{s1['user']['username']}/followers", headers=h1).json()
+    assert followers["total"] == 1
+    assert followers["items"][0]["username"] == s2["user"]["username"]
+
+    following = client.get(f"/api/users/{s2['user']['username']}/following", headers=h2).json()
+    assert following["total"] == 1
+    assert following["items"][0]["username"] == s1["user"]["username"]
+
+    # 3. Photo & Video Stories + ownership + 24h expiration
+    up_story_img = client.post(
+        "/api/media/upload",
+        files={"file": ("story.png", png_bytes, "image/png")},
+        data={"scope": "story"},
+        headers=h1,
+    )
+    assert up_story_img.status_code == 201
+    st_img = client.post(
+        "/api/stories",
+        json={"media_id": up_story_img.json()["id"], "caption": "Campus win"},
+        headers=h1,
+    )
+    assert st_img.status_code == 201
+    st_img_id = st_img.json()["id"]
+
+    mp4_bytes = b"\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isomiso2mp41"
+    up_story_vid = client.post(
+        "/api/media/upload",
+        files={"file": ("clip.mp4", mp4_bytes, "video/mp4")},
+        data={"scope": "story"},
+        headers=h1,
+    )
+    assert up_story_vid.status_code == 201
+    st_vid = client.post(
+        "/api/stories",
+        json={"media_id": up_story_vid.json()["id"], "caption": "Demo clip"},
+        headers=h1,
+    )
+    assert st_vid.status_code == 201
+
+    # s2 (follower) sees s1's stories; s3 (non-follower) does not in /api/stories
+    s2_feed = client.get("/api/stories", headers=h2).json()
+    assert any(g["author"]["id"] == s1["user"]["id"] and len(g["stories"]) == 2 for g in s2_feed)
+    s3_feed = client.get("/api/stories", headers=h3).json()
+    assert all(g["author"]["id"] != s1["user"]["id"] for g in s3_feed)
+
+    # Another student cannot delete s1's story (403)
+    assert client.delete(f"/api/stories/{st_img_id}", headers=h2).status_code == 403
+
+    # 4. Share a post to story -> expiring story leaves permanent post intact
+    up_post_img = client.post(
+        "/api/media/upload",
+        files={"file": ("post.png", png_bytes, "image/png")},
+        data={"scope": "post"},
+        headers=h1,
+    )
+    assert up_post_img.status_code == 201
+    shared_post = client.post(
+        "/api/posts",
+        json={
+            "title": "Permanent Achievement",
+            "content": "Shared to both feed and story",
+            "category": "Project",
+            "media_ids": [up_post_img.json()["id"]],
+            "share_to_story": True,
+        },
+        headers=h1,
+    )
+    assert shared_post.status_code == 201
+    shared_post_id = shared_post.json()["id"]
+
+    user_stories = client.get(f"/api/users/{s1['user']['username']}/stories", headers=h2).json()
+    assert len(user_stories) == 3
+
+    # Force all s1 stories to be expired (>24h ago) in DB
+    db = SessionLocal()
+    try:
+        for row in db.query(Story).filter(Story.author_id == s1["user"]["id"]).all():
+            row.expires_at = utcnow() - timedelta(minutes=5)
+        db.commit()
+    finally:
+        db.close()
+
+    # Expired stories are excluded and cleaned up, while permanent post remains!
+    assert client.get(f"/api/users/{s1['user']['username']}/stories", headers=h2).json() == []
+    s2_feed_after = client.get("/api/stories", headers=h2).json()
+    assert all(g["author"]["id"] != s1["user"]["id"] for g in s2_feed_after)
+
+    posts_after = client.get(f"/api/posts?tab=user&username={s1['user']['username']}", headers=h2).json()
+    assert any(p["id"] == shared_post_id and len(p["media"]) == 1 for p in posts_after)
+
+    # Unfollow updates counts
+    assert client.post(f"/api/users/{s1['user']['id']}/follow", headers=h2).status_code == 200
+    assert client.get(f"/api/users/{s1['user']['username']}/followers", headers=h1).json()["total"] == 0

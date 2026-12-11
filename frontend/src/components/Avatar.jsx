@@ -8,9 +8,11 @@ export default function Avatar({
   highlight = false,
 }) {
   const [imgFailed, setImgFailed] = useState(false);
+  const [retryNonce, setRetryNonce] = useState(0);
 
   useEffect(() => {
     setImgFailed(false);
+    setRetryNonce(0);
   }, [src]);
 
   const initials = (name || "S")
@@ -28,12 +30,24 @@ export default function Avatar({
     xl: "w-20 h-20 text-xl",
   };
 
-  const resolvedSrc =
-    src && !imgFailed
-      ? src.startsWith("blob:") || src.startsWith("data:") || src.startsWith("http")
-        ? src
-        : withMediaToken(src)
-      : "";
+  let resolvedSrc = "";
+  if (src && !imgFailed) {
+    if (src.startsWith("blob:") || src.startsWith("data:") || src.startsWith("http")) {
+      resolvedSrc = src;
+    } else {
+      const base = withMediaToken(src);
+      resolvedSrc = retryNonce > 0 ? `${base}${base.includes("?") ? "&" : "?"}r=${retryNonce}` : base;
+    }
+  }
+
+  const handleImgError = () => {
+    // Refresh signed URL once if an /api/media/ image expired
+    if (src && src.startsWith("/api/media/") && retryNonce === 0) {
+      setRetryNonce(1);
+    } else {
+      setImgFailed(true);
+    }
+  };
 
   return (
     <div
@@ -49,7 +63,7 @@ export default function Avatar({
         <img
           src={resolvedSrc}
           alt={name || "Profile avatar"}
-          onError={() => setImgFailed(true)}
+          onError={handleImgError}
           className="w-full h-full object-cover"
         />
       ) : (

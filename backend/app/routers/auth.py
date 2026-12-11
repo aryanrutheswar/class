@@ -34,6 +34,8 @@ def _build_user_me(user: User, prefs: UserPreference) -> UserMe:
         major=user.major,
         graduation_year=user.graduation_year,
         bio=user.bio,
+        avatar_url=user.avatar_url or "",
+        website_url=user.website_url or "",
         is_verified=user.is_verified,
         created_at=user.created_at,
         preferences=PreferencesResponse.model_validate(prefs),

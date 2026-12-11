@@ -131,7 +131,7 @@ async def upload_media(
     current_user: User = Depends(get_verified_user),
     db: Session = Depends(get_db),
 ):
-    if scope not in ("post", "chat", "avatar"):
+    if scope not in ("post", "chat", "avatar", "story"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid media scope"
         )
