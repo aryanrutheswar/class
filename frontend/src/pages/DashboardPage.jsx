@@ -103,7 +103,7 @@ export default function DashboardPage() {
               className="flex flex-col items-center gap-1.5 shrink-0 cursor-pointer group"
             >
               <div className="relative p-0.5 rounded-full border-2 border-dashed" style={{ borderColor: "var(--accent-color)" }}>
-                <Avatar name={user?.full_name || "You"} size="md" />
+                <Avatar name={user?.full_name || "You"} src={user?.avatar_url} size="md" />
                 <span
                   className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full flex items-center justify-center border-2"
                   style={{
@@ -130,7 +130,7 @@ export default function DashboardPage() {
                   className="p-0.5 rounded-full transition-transform group-hover:scale-105"
                   style={{ border: "2px solid var(--accent-color)" }}
                 >
-                  <Avatar name={peer.full_name} size="md" />
+                  <Avatar name={peer.full_name} src={peer.avatar_url} size="md" />
                 </div>
                 <span
                   className="text-[11px] max-w-[64px] truncate"

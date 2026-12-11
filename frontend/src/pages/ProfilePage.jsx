@@ -1,13 +1,18 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   Bookmark,
+  Camera,
   Edit3,
+  ExternalLink,
   GraduationCap,
   Grid,
+  Link2,
+  Loader2,
   MessageCircle,
   Plus,
   Settings,
+  Trash2,
   UserCheck,
   UserPlus,
 } from "lucide-react";
@@ -16,7 +21,41 @@ import CreatePostModal from "../components/CreatePostModal";
 import Layout from "../components/Layout";
 import PostCard from "../components/PostCard";
 import { useAuth } from "../context/AuthContext";
-import { apiFetch } from "../utils/api";
+import { apiFetch, uploadMediaFile } from "../utils/api";
+
+const MAX_AVATAR_BYTES = 10 * 1024 * 1024;
+const ALLOWED_AVATAR_TYPES = ["image/jpeg", "image/png", "image/webp"];
+
+function normalizeWebsiteInput(raw) {
+  const trimmed = (raw || "").trim();
+  if (!trimmed) return "";
+  const lower = trimmed.toLowerCase();
+  if (
+    lower.startsWith("javascript:") ||
+    lower.startsWith("data:") ||
+    lower.startsWith("vbscript:") ||
+    lower.startsWith("file:")
+  ) {
+    throw new Error("Unsupported URL scheme.");
+  }
+  const withScheme =
+    lower.startsWith("http://") || lower.startsWith("https://")
+      ? trimmed
+      : `https://${trimmed}`;
+  let parsed;
+  try {
+    parsed = new URL(withScheme);
+  } catch {
+    throw new Error("Please enter a valid website URL (e.g. https://example.com).");
+  }
+  if (!["http:", "https:"].includes(parsed.protocol) || !parsed.hostname) {
+    throw new Error("Please enter a valid website URL (e.g. https://example.com).");
+  }
+  if (parsed.hostname !== "localhost" && !parsed.hostname.includes(".")) {
+    throw new Error("Please enter a valid domain name (e.g. https://example.com).");
+  }
+  return withScheme;
+}
 
 export default function ProfilePage() {
   const { username } = useParams();
@@ -33,12 +72,26 @@ export default function ProfilePage() {
   const [showCreate, setShowCreate] = useState(false);
   const [form, setForm] = useState({
     full_name: "",
+    username: "",
     bio: "",
+    website_url: "",
+    avatar_url: "",
     university: "",
     major: "",
     graduation_year: "",
   });
+  const [avatarFile, setAvatarFile] = useState(null);
+  const [avatarPreview, setAvatarPreview] = useState("");
+  const [avatarProgress, setAvatarProgress] = useState(0);
+  const [profileError, setProfileError] = useState("");
   const [savingProfile, setSavingProfile] = useState(false);
+  const avatarInputRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (avatarPreview) URL.revokeObjectURL(avatarPreview);
+    };
+  }, [avatarPreview]);
 
   const loadProfile = useCallback(async () => {
     setLoading(true);
@@ -57,10 +110,18 @@ export default function ProfilePage() {
       }
       setForm({
         full_name: prof.full_name || "",
+        username: prof.username || "",
         bio: prof.bio || "",
+        website_url: prof.website_url || "",
+        avatar_url: prof.avatar_url || "",
         university: prof.university || "",
         major: prof.major || "",
         graduation_year: prof.graduation_year ? String(prof.graduation_year) : "",
+      });
+      setAvatarFile(null);
+      setAvatarPreview((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return "";
       });
     } catch (err) {
       setError(err.message || "Profile not found");
@@ -94,15 +155,63 @@ export default function ProfilePage() {
     navigate(`/messages?conv=${conv.id}`);
   };
 
+  const handleSelectAvatar = (e) => {
+    setProfileError("");
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (!ALLOWED_AVATAR_TYPES.includes(file.type)) {
+      setProfileError("Please select a JPG, JPEG, PNG, or WebP image.");
+      return;
+    }
+    if (file.size > MAX_AVATAR_BYTES) {
+      setProfileError("Profile picture must be 10 MB or smaller.");
+      return;
+    }
+    if (avatarPreview) URL.revokeObjectURL(avatarPreview);
+    setAvatarFile(file);
+    setAvatarPreview(URL.createObjectURL(file));
+  };
+
+  const handleRemoveAvatar = () => {
+    if (avatarPreview) URL.revokeObjectURL(avatarPreview);
+    setAvatarFile(null);
+    setAvatarPreview("");
+    setForm((p) => ({ ...p, avatar_url: "" }));
+  };
+
   const handleSaveProfile = async (e) => {
     e.preventDefault();
-    setSavingProfile(true);
+    setProfileError("");
+
+    let normalizedWebsite = "";
     try {
-      await apiFetch("/api/users/me", {
+      normalizedWebsite = normalizeWebsiteInput(form.website_url);
+    } catch (err) {
+      setProfileError(err.message);
+      return;
+    }
+
+    setSavingProfile(true);
+    setAvatarProgress(0);
+    try {
+      let nextAvatarUrl = form.avatar_url;
+      if (avatarFile) {
+        const uploaded = await uploadMediaFile(avatarFile, {
+          scope: "avatar",
+          onProgress: setAvatarProgress,
+        });
+        nextAvatarUrl = uploaded.url;
+      }
+
+      const updated = await apiFetch("/api/users/me", {
         method: "PUT",
         body: JSON.stringify({
           full_name: form.full_name,
+          username: form.username,
           bio: form.bio,
+          website_url: normalizedWebsite,
+          avatar_url: nextAvatarUrl,
           university: form.university,
           major: form.major,
           graduation_year: form.graduation_year
@@ -110,10 +219,28 @@ export default function ProfilePage() {
             : null,
         }),
       });
-      await Promise.all([loadProfile(), refreshMe()]);
+
+      setProfile((prev) => (prev ? { ...prev, ...updated } : prev));
+      setForm((p) => ({
+        ...p,
+        avatar_url: updated.avatar_url || "",
+        website_url: updated.website_url || "",
+        username: updated.username || p.username,
+      }));
+      if (avatarPreview) URL.revokeObjectURL(avatarPreview);
+      setAvatarFile(null);
+      setAvatarPreview("");
+      await refreshMe();
       setEditing(false);
+
+      if (updated.username && updated.username !== profile?.username) {
+        navigate(`/profile/${updated.username}`, { replace: true });
+      }
+    } catch (err) {
+      setProfileError(err.message || "Could not save profile changes.");
     } finally {
       setSavingProfile(false);
+      setAvatarProgress(0);
     }
   };
 
@@ -178,7 +305,12 @@ export default function ProfilePage() {
               </div>
 
               <div className="flex items-center gap-5">
-                <Avatar name={profile.full_name} size="xl" highlight />
+                <Avatar
+                  name={profile.full_name}
+                  src={profile.avatar_url}
+                  size="xl"
+                  highlight
+                />
                 <div className="flex-1 grid grid-cols-3 text-center gap-2">
                   <div>
                     <div className="font-display font-bold text-lg">
@@ -228,6 +360,20 @@ export default function ProfilePage() {
                   <p className="text-xs leading-relaxed pt-0.5" style={{ color: "var(--text-secondary)" }}>
                     {profile.bio}
                   </p>
+                )}
+                {profile.website_url && (
+                  <a
+                    href={profile.website_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => e.stopPropagation()}
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold hover:underline pt-0.5 break-all"
+                    style={{ color: "var(--accent-ink)" }}
+                  >
+                    <Link2 size={13} className="shrink-0" />
+                    <span>{profile.website_url.replace(/^https?:\/\//i, "")}</span>
+                    <ExternalLink size={11} className="shrink-0 opacity-75" />
+                  </a>
                 )}
               </div>
 
@@ -287,7 +433,12 @@ export default function ProfilePage() {
             <section className="hidden md:block cc-card p-8 rounded-2xl space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center gap-6">
                 <div className="flex justify-center sm:justify-start">
-                  <Avatar name={profile.full_name} size="xl" highlight />
+                  <Avatar
+                    name={profile.full_name}
+                    src={profile.avatar_url}
+                    size="xl"
+                    highlight
+                  />
                 </div>
 
                 <div className="flex-1 min-w-0 space-y-4">
@@ -420,70 +571,236 @@ export default function ProfilePage() {
                       {profile.bio}
                     </p>
                   )}
+                  {profile.website_url && (
+                    <a
+                      href={profile.website_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold hover:underline break-all"
+                      style={{ color: "var(--accent-ink)" }}
+                    >
+                      <Link2 size={14} className="shrink-0" />
+                      <span>{profile.website_url.replace(/^https?:\/\//i, "")}</span>
+                      <ExternalLink size={12} className="shrink-0 opacity-75" />
+                    </a>
+                  )}
                 </div>
               </div>
             </section>
 
             {editing && (
-              <form onSubmit={handleSaveProfile} className="cc-card p-5 space-y-4">
+              <form onSubmit={handleSaveProfile} className="cc-card p-4 sm:p-6 rounded-2xl space-y-4">
                 <h2 className="font-display font-bold text-base">
                   Edit Student Profile
                 </h2>
+
+                {profileError && (
+                  <div className="p-3 rounded-xl text-xs font-medium bg-rose-500/10 border border-rose-500/30 text-rose-500">
+                    {profileError}
+                  </div>
+                )}
+
+                {/* Profile Picture Upload */}
+                <div
+                  className="p-3.5 rounded-2xl border flex flex-wrap items-center gap-4"
+                  style={{
+                    backgroundColor: "var(--surface-elevated)",
+                    borderColor: "var(--border)",
+                  }}
+                >
+                  <Avatar
+                    name={form.full_name || profile.full_name}
+                    src={avatarPreview || form.avatar_url}
+                    size="lg"
+                    highlight
+                  />
+                  <div className="flex-1 min-w-[180px] space-y-2">
+                    <div className="text-xs font-semibold">Profile Picture</div>
+                    <p className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
+                      JPG, JPEG, PNG, or WebP (max 10 MB)
+                    </p>
+                    <input
+                      ref={avatarInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={handleSelectAvatar}
+                      className="hidden"
+                    />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={savingProfile}
+                        onClick={() => avatarInputRef.current?.click()}
+                        className="px-3 py-1.5 min-h-[36px] rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 border cursor-pointer"
+                        style={{
+                          backgroundColor: "var(--surface)",
+                          borderColor: "var(--border)",
+                          color: "var(--text-primary)",
+                        }}
+                      >
+                        <Camera size={13} />
+                        <span>
+                          {avatarPreview || form.avatar_url ? "Change Photo" : "Upload Photo"}
+                        </span>
+                      </button>
+                      {(avatarPreview || form.avatar_url) && (
+                        <button
+                          type="button"
+                          disabled={savingProfile}
+                          onClick={handleRemoveAvatar}
+                          className="px-3 py-1.5 min-h-[36px] rounded-xl text-xs font-semibold inline-flex items-center gap-1 border cursor-pointer text-rose-500"
+                          style={{
+                            backgroundColor: "var(--surface)",
+                            borderColor: "var(--border)",
+                          }}
+                        >
+                          <Trash2 size={13} />
+                          <span>Remove</span>
+                        </button>
+                      )}
+                    </div>
+                    {savingProfile && avatarFile && (
+                      <div className="text-[11px]" style={{ color: "var(--accent-ink)" }}>
+                        Uploading photo... {avatarProgress}%
+                      </div>
+                    )}
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <input
-                    type="text"
-                    required
-                    value={form.full_name}
-                    onChange={(e) =>
-                      setForm((p) => ({ ...p, full_name: e.target.value }))
-                    }
-                    placeholder="Full Name"
-                    className="cc-input px-3.5 py-2 text-sm"
-                  />
-                  <input
-                    type="text"
-                    value={form.university}
-                    onChange={(e) =>
-                      setForm((p) => ({ ...p, university: e.target.value }))
-                    }
-                    placeholder="University"
-                    className="cc-input px-3.5 py-2 text-sm"
-                  />
-                  <input
-                    type="text"
-                    value={form.major}
-                    onChange={(e) =>
-                      setForm((p) => ({ ...p, major: e.target.value }))
-                    }
-                    placeholder="Major"
-                    className="cc-input px-3.5 py-2 text-sm"
-                  />
-                  <input
-                    type="number"
-                    min={1990}
-                    max={2040}
-                    value={form.graduation_year}
-                    onChange={(e) =>
-                      setForm((p) => ({ ...p, graduation_year: e.target.value }))
-                    }
-                    placeholder="Graduation Year"
-                    className="cc-input px-3.5 py-2 text-sm"
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-semibold" style={{ color: "var(--text-secondary)" }}>
+                      Full Name
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      minLength={2}
+                      value={form.full_name}
+                      onChange={(e) =>
+                        setForm((p) => ({ ...p, full_name: e.target.value }))
+                      }
+                      placeholder="Full Name"
+                      className="cc-input w-full px-3.5 py-2 text-sm"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-semibold" style={{ color: "var(--text-secondary)" }}>
+                      Username
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      minLength={3}
+                      maxLength={32}
+                      value={form.username}
+                      onChange={(e) =>
+                        setForm((p) => ({ ...p, username: e.target.value }))
+                      }
+                      placeholder="username"
+                      className="cc-input w-full px-3.5 py-2 text-sm"
+                    />
+                  </div>
+                  <div className="space-y-1 sm:col-span-2">
+                    <label className="text-[11px] font-semibold" style={{ color: "var(--text-secondary)" }}>
+                      Website / Link in Bio
+                    </label>
+                    <div className="relative">
+                      <Link2
+                        size={14}
+                        className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                        style={{ color: "var(--text-muted)" }}
+                      />
+                      <input
+                        type="text"
+                        value={form.website_url}
+                        onChange={(e) =>
+                          setForm((p) => ({ ...p, website_url: e.target.value }))
+                        }
+                        placeholder="https://github.com/username or example.com"
+                        className="cc-input w-full pl-9 pr-3.5 py-2 text-sm"
+                      />
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-semibold" style={{ color: "var(--text-secondary)" }}>
+                      University
+                    </label>
+                    <input
+                      type="text"
+                      value={form.university}
+                      onChange={(e) =>
+                        setForm((p) => ({ ...p, university: e.target.value }))
+                      }
+                      placeholder="University"
+                      className="cc-input w-full px-3.5 py-2 text-sm"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-semibold" style={{ color: "var(--text-secondary)" }}>
+                      Major
+                    </label>
+                    <input
+                      type="text"
+                      value={form.major}
+                      onChange={(e) =>
+                        setForm((p) => ({ ...p, major: e.target.value }))
+                      }
+                      placeholder="Major"
+                      className="cc-input w-full px-3.5 py-2 text-sm"
+                    />
+                  </div>
+                  <div className="space-y-1 sm:col-span-2">
+                    <label className="text-[11px] font-semibold" style={{ color: "var(--text-secondary)" }}>
+                      Graduation Year
+                    </label>
+                    <input
+                      type="number"
+                      min={1990}
+                      max={2040}
+                      value={form.graduation_year}
+                      onChange={(e) =>
+                        setForm((p) => ({ ...p, graduation_year: e.target.value }))
+                      }
+                      placeholder="Graduation Year"
+                      className="cc-input w-full px-3.5 py-2 text-sm"
+                    />
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold" style={{ color: "var(--text-secondary)" }}>
+                    Bio
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={form.bio}
+                    onChange={(e) => setForm((p) => ({ ...p, bio: e.target.value }))}
+                    placeholder="Tell classmates about your interests and projects..."
+                    className="cc-input w-full px-3.5 py-2 text-sm"
                   />
                 </div>
-                <textarea
-                  rows={3}
-                  value={form.bio}
-                  onChange={(e) => setForm((p) => ({ ...p, bio: e.target.value }))}
-                  placeholder="Tell classmates about your interests and projects..."
-                  className="cc-input w-full px-3.5 py-2 text-sm"
-                />
-                <div className="flex justify-end">
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    disabled={savingProfile}
+                    onClick={() => setEditing(false)}
+                    className="px-4 py-2 min-h-[40px] rounded-xl text-xs font-semibold cursor-pointer border"
+                    style={{
+                      backgroundColor: "var(--surface-elevated)",
+                      borderColor: "var(--border)",
+                      color: "var(--text-primary)",
+                    }}
+                  >
+                    Cancel
+                  </button>
                   <button
                     type="submit"
                     disabled={savingProfile}
-                    className="cc-btn-accent px-5 py-2 rounded-xl text-xs font-semibold cursor-pointer"
+                    className="cc-btn-accent px-5 py-2 min-h-[40px] rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
                   >
-                    {savingProfile ? "Saving..." : "Save Profile"}
+                    {savingProfile && <Loader2 size={13} className="animate-spin" />}
+                    <span>{savingProfile ? "Saving..." : "Save Changes"}</span>
                   </button>
                 </div>
               </form>

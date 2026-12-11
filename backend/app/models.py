@@ -29,6 +29,8 @@ class User(Base):
     password_hash = Column(String(255), nullable=False)
     full_name = Column(String(100), nullable=False)
     bio = Column(Text, nullable=False, default="")
+    avatar_url = Column(String(512), nullable=False, default="")
+    website_url = Column(String(512), nullable=False, default="")
     university = Column(String(120), nullable=False, default="")
     major = Column(String(120), nullable=False, default="")
     graduation_year = Column(Integer, nullable=True)

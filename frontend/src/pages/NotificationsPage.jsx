@@ -96,7 +96,7 @@ export default function NotificationsPage() {
                 }}
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <Avatar name={n.actor.full_name} size="sm" highlight={!n.is_read} />
+                  <Avatar name={n.actor.full_name} src={n.actor.avatar_url} size="sm" highlight={!n.is_read} />
                   <div className="min-w-0">
                     <p className="text-sm">{n.message}</p>
                     <p className="text-[11px]" style={{ color: "var(--text-secondary)" }}>

@@ -131,7 +131,7 @@ async def upload_media(
     current_user: User = Depends(get_verified_user),
     db: Session = Depends(get_db),
 ):
-    if scope not in ("post", "chat"):
+    if scope not in ("post", "chat", "avatar"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid media scope"
         )
@@ -159,6 +159,11 @@ async def upload_media(
         )
 
     mime_type, media_type, ext = detected
+    if scope == "avatar" and mime_type not in ("image/jpeg", "image/png", "image/webp"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Profile pictures must be JPG, JPEG, PNG, or WEBP.",
+        )
     _check_size_limit(media_type, len(data))
 
     width, height = (None, None)
@@ -232,6 +237,15 @@ def presign_media_upload(
             detail="Unsupported file extension",
         )
     mime_type, media_type = ALLOWED_EXTENSIONS[ext]
+    if payload.scope == "avatar" and mime_type not in (
+        "image/jpeg",
+        "image/png",
+        "image/webp",
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Profile pictures must be JPG, JPEG, PNG, or WEBP.",
+        )
     _check_size_limit(media_type, payload.file_size)
 
     storage_key = build_storage_key(payload.scope, current_user.id, ext)
@@ -309,6 +323,19 @@ def confirm_presigned_upload(
         )
 
     mime_type, media_type, _ = detected
+    if payload.scope == "avatar" and mime_type not in (
+        "image/jpeg",
+        "image/png",
+        "image/webp",
+    ):
+        if backend == "supabase":
+            supabase_delete_object(payload.storage_key)
+        else:
+            client.delete_object(Bucket=bucket, Key=payload.storage_key)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Profile pictures must be JPG, JPEG, PNG, or WEBP.",
+        )
     try:
         _check_size_limit(media_type, file_size)
     except HTTPException:

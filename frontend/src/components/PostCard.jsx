@@ -169,7 +169,7 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
           to={`/profile/${post.author.username}`}
           className="flex items-center gap-2 min-w-0"
         >
-          <Avatar name={post.author.full_name} size="xs" highlight />
+          <Avatar name={post.author.full_name} src={post.author.avatar_url} size="xs" highlight />
           <span className="text-xs font-medium truncate" style={{ color: "var(--text-secondary)" }}>
             {post.author.full_name}
             {post.author.major ? ` • ${post.author.major}` : ""}
@@ -286,7 +286,7 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
           to={`/profile/${post.author.username}`}
           className="flex items-center gap-3 min-w-0 group"
         >
-          <Avatar name={post.author.full_name} size="md" highlight />
+          <Avatar name={post.author.full_name} src={post.author.avatar_url} size="md" highlight />
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <span className="text-sm font-semibold truncate group-hover:underline">
@@ -583,7 +583,7 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
                     borderColor: "var(--border)",
                   }}
                 >
-                  <Avatar name={c.author.full_name} size="xs" />
+                  <Avatar name={c.author.full_name} src={c.author.avatar_url} size="xs" />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <Link

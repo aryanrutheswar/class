@@ -179,7 +179,7 @@ export default function ExplorePage() {
                           to={`/profile/${s.username}`}
                           className="flex items-center gap-3.5 min-w-0 group flex-1"
                         >
-                          <Avatar name={s.full_name} size="md" highlight={exact} />
+                          <Avatar name={s.full_name} src={s.avatar_url} size="md" highlight={exact} />
                           <div className="min-w-0">
                             <div className="flex items-center gap-2">
                               <span className="text-sm font-semibold truncate group-hover:underline">

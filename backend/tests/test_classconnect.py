@@ -327,3 +327,80 @@ def test_media_uploads_posts_chat_and_access_control(client: TestClient):
         assert r_allowed.headers["location"].startswith("https://")
     assert client.get(f"/api/media/{chat_media_id}/file", headers=h3).status_code == 403
     assert client.get(f"/api/media/{chat_media_id}/file").status_code == 401
+
+
+def test_profile_picture_and_website_link(client: TestClient):
+    s1 = _register_and_verify(client, uuid.uuid4().hex[:8])
+    s2 = _register_and_verify(client, uuid.uuid4().hex[:8])
+
+    h1 = {"Authorization": f"Bearer {s1['token']}"}
+    h2 = {"Authorization": f"Bearer {s2['token']}"}
+    png_bytes = _make_png_bytes((212, 175, 55))
+
+    # Reject non-JPG/PNG/WebP for avatar scope (e.g. GIF)
+    gif_bytes = b"GIF89a\x01\x00\x01\x00\x80\x00\x00\xff\xff\xff\x00\x00\x00!\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;"
+    bad_avatar = client.post(
+        "/api/media/upload",
+        files={"file": ("anim.gif", gif_bytes, "image/gif")},
+        data={"scope": "avatar"},
+        headers=h1,
+    )
+    assert bad_avatar.status_code == 400
+
+    # Upload valid PNG avatar
+    up_avatar = client.post(
+        "/api/media/upload",
+        files={"file": ("avatar.png", png_bytes, "image/png")},
+        data={"scope": "avatar"},
+        headers=h1,
+    )
+    assert up_avatar.status_code == 201, up_avatar.text
+    avatar_url = up_avatar.json()["url"]
+
+    # Reject unsafe website URL
+    bad_url = client.put(
+        "/api/users/me",
+        json={"website_url": "javascript:alert(1)"},
+        headers=h1,
+    )
+    assert bad_url.status_code == 422
+
+    # Save profile changes with normalized website_url and new username
+    new_username = f"updated_{uuid.uuid4().hex[:8]}"
+    upd = client.put(
+        "/api/users/me",
+        json={
+            "full_name": "Updated Student",
+            "username": new_username,
+            "bio": "Building ClassConnect",
+            "website_url": "github.com/apollo-student",
+            "avatar_url": avatar_url,
+            "university": "The Apollo University",
+            "major": "Cybersecurity",
+            "graduation_year": 2028,
+        },
+        headers=h1,
+    )
+    assert upd.status_code == 200, upd.text
+    data = upd.json()
+    assert data["username"] == new_username
+    assert data["website_url"] == "https://github.com/apollo-student"
+    assert data["avatar_url"] == avatar_url
+
+    # Another student views the public profile and accesses the avatar
+    pub = client.get(f"/api/users/{new_username}", headers=h2)
+    assert pub.status_code == 200, pub.text
+    pub_json = pub.json()
+    assert pub_json["full_name"] == "Updated Student"
+    assert pub_json["website_url"] == "https://github.com/apollo-student"
+    assert pub_json["avatar_url"] == avatar_url
+
+    avatar_resp = client.get(avatar_url, headers=h2, follow_redirects=False)
+    assert avatar_resp.status_code in (200, 307)
+
+    # Remove avatar and confirm persistence
+    removed = client.put("/api/users/me", json={"avatar_url": ""}, headers=h1)
+    assert removed.status_code == 200
+    assert removed.json()["avatar_url"] == ""
+    pub_after = client.get(f"/api/users/{new_username}", headers=h2)
+    assert pub_after.json()["avatar_url"] == ""

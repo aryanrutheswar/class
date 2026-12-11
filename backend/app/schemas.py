@@ -1,10 +1,12 @@
 import re
 from datetime import datetime
 from typing import List, Literal, Optional
+from urllib.parse import urlparse
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
 HEX_COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 USERNAME_RE = re.compile(r"^[a-zA-Z0-9_]{3,32}$")
+HOST_RE = re.compile(r"^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$")
 
 DEFAULT_ACCENT_COLOR = "#D4AF37"
 DEFAULT_THEME_MODE = "light"
@@ -74,6 +76,24 @@ class LoginRequest(BaseModel):
     password: str = Field(min_length=1, max_length=128)
 
 
+def normalize_website_url(value: str) -> str:
+    cleaned = value.strip()
+    if not cleaned:
+        return ""
+    lowered = cleaned.lower()
+    if lowered.startswith(("javascript:", "data:", "vbscript:", "file:")):
+        raise ValueError("Unsupported URL scheme")
+    if not lowered.startswith(("http://", "https://")):
+        cleaned = f"https://{cleaned}"
+    parsed = urlparse(cleaned)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise ValueError("Please enter a valid website URL (e.g. https://example.com)")
+    hostname = (parsed.hostname or "").strip(".")
+    if not hostname or (hostname != "localhost" and not HOST_RE.match(hostname)):
+        raise ValueError("Please enter a valid domain name (e.g. https://example.com)")
+    return cleaned
+
+
 class UserSummary(BaseModel):
     id: int
     username: str
@@ -82,6 +102,8 @@ class UserSummary(BaseModel):
     major: str
     graduation_year: Optional[int] = None
     bio: str
+    avatar_url: str = ""
+    website_url: str = ""
 
     model_config = {"from_attributes": True}
 
@@ -102,10 +124,44 @@ class AuthResponse(BaseModel):
 
 class ProfileUpdateRequest(BaseModel):
     full_name: Optional[str] = Field(default=None, min_length=2, max_length=100)
+    username: Optional[str] = Field(default=None, min_length=3, max_length=32)
     bio: Optional[str] = Field(default=None, max_length=500)
+    avatar_url: Optional[str] = Field(default=None, max_length=512)
+    website_url: Optional[str] = Field(default=None, max_length=512)
     university: Optional[str] = Field(default=None, max_length=120)
     major: Optional[str] = Field(default=None, max_length=120)
     graduation_year: Optional[int] = Field(default=None, ge=1990, le=2040)
+
+    @field_validator("username")
+    @classmethod
+    def check_username(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return v
+        cleaned = v.strip().lower()
+        if not USERNAME_RE.match(cleaned):
+            raise ValueError(
+                "Username must be 3-32 characters of letters, numbers, or underscores"
+            )
+        return cleaned
+
+    @field_validator("website_url")
+    @classmethod
+    def check_website_url(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return v
+        return normalize_website_url(v)
+
+    @field_validator("avatar_url")
+    @classmethod
+    def check_avatar_url(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return v
+        cleaned = v.strip()
+        if cleaned == "":
+            return ""
+        if not cleaned.startswith("/api/media/"):
+            raise ValueError("Invalid avatar media reference")
+        return cleaned
 
 
 class PublicProfileResponse(UserSummary):
@@ -136,14 +192,14 @@ class MediaAssetResponse(BaseModel):
 class PresignUploadRequest(BaseModel):
     filename: str = Field(min_length=1, max_length=255)
     file_size: int = Field(gt=0)
-    scope: Literal["post", "chat"] = "post"
+    scope: Literal["post", "chat", "avatar"] = "post"
     conversation_id: Optional[int] = None
 
 
 class ConfirmUploadRequest(BaseModel):
     storage_key: str = Field(min_length=1, max_length=512)
     original_filename: str = Field(min_length=1, max_length=255)
-    scope: Literal["post", "chat"] = "post"
+    scope: Literal["post", "chat", "avatar"] = "post"
     conversation_id: Optional[int] = None
     width: Optional[int] = None
     height: Optional[int] = None

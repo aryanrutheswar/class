@@ -7,7 +7,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.config import get_settings
-from app.database import Base, engine
+from app.database import Base, engine, ensure_user_profile_columns
 import app.models  # noqa: F401
 from app.routers import auth, chat, media, notifications, posts, preferences, users
 
@@ -17,6 +17,7 @@ settings = get_settings()
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    ensure_user_profile_columns()
     yield
 
 

@@ -45,10 +45,26 @@ def update_my_profile(
     current_user: User = Depends(get_verified_user),
     db: Session = Depends(get_db),
 ):
+    if payload.username is not None and payload.username != current_user.username:
+        taken = (
+            db.query(User.id)
+            .filter(User.username == payload.username, User.id != current_user.id)
+            .first()
+        )
+        if taken:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Username is already taken",
+            )
+        current_user.username = payload.username
     if payload.full_name is not None:
         current_user.full_name = payload.full_name.strip()
     if payload.bio is not None:
         current_user.bio = payload.bio.strip()
+    if payload.avatar_url is not None:
+        current_user.avatar_url = payload.avatar_url
+    if payload.website_url is not None:
+        current_user.website_url = payload.website_url
     if payload.university is not None:
         current_user.university = payload.university.strip()
     if payload.major is not None:
@@ -96,6 +112,8 @@ def get_profile(
         major=target.major,
         graduation_year=target.graduation_year,
         bio=target.bio,
+        avatar_url=target.avatar_url or "",
+        website_url=target.website_url or "",
         followers_count=followers_count,
         following_count=following_count,
         posts_count=posts_count,

@@ -151,7 +151,7 @@ export default function Layout({
                   border: "2px solid var(--accent-color)",
                 }}
               >
-                <Avatar name={user.full_name} size="lg" highlight />
+                <Avatar name={user.full_name} src={user.avatar_url} size="lg" highlight />
               </Link>
               <div className="min-w-0 w-full">
                 <Link

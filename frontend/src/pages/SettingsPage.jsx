@@ -50,7 +50,7 @@ export default function SettingsPage() {
             className="cc-card p-4 rounded-2xl flex items-center justify-between gap-3"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <Avatar name={user.full_name} size="md" highlight />
+              <Avatar name={user.full_name} src={user.avatar_url} size="md" highlight />
               <div className="min-w-0">
                 <div className="text-sm font-bold truncate">{user.full_name}</div>
                 <div className="text-xs truncate" style={{ color: "var(--text-secondary)" }}>

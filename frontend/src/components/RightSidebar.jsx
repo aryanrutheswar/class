@@ -64,7 +64,7 @@ export default function RightSidebar() {
             to={`/profile/${user.username}`}
             className="flex items-center gap-3 min-w-0 group"
           >
-            <Avatar name={user.full_name} size="md" highlight />
+            <Avatar name={user.full_name} src={user.avatar_url} size="md" highlight />
             <div className="min-w-0">
               <div className="text-sm font-semibold truncate group-hover:underline">
                 {user.full_name}
@@ -122,7 +122,7 @@ export default function RightSidebar() {
                   to={`/profile/${peer.username}`}
                   className="flex items-center gap-2.5 min-w-0 group"
                 >
-                  <Avatar name={peer.full_name} size="sm" />
+                  <Avatar name={peer.full_name} src={peer.avatar_url} size="sm" />
                   <div className="min-w-0">
                     <div className="text-xs font-semibold truncate group-hover:underline">
                       {peer.full_name}

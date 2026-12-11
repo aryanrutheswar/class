@@ -167,7 +167,7 @@ export default function StudentSearchBar() {
                     }}
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <Avatar name={student.full_name} size="sm" highlight={exact} />
+                      <Avatar name={student.full_name} src={student.avatar_url} size="sm" highlight={exact} />
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <span className="text-xs sm:text-sm font-semibold truncate">
