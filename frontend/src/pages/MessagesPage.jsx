@@ -4,6 +4,7 @@ import {
   AlertCircle,
   ArrowDown,
   ArrowLeft,
+  Camera,
   Check,
   Download,
   Image as ImageIcon,
@@ -22,6 +23,7 @@ import {
   X,
 } from "lucide-react";
 import Avatar from "../components/Avatar";
+import CameraCaptureModal from "../components/CameraCaptureModal";
 import Layout from "../components/Layout";
 import MediaLightbox from "../components/MediaLightbox";
 import { useAuth } from "../context/AuthContext";
@@ -253,9 +255,13 @@ export default function MessagesPage() {
   );
   const [convSearch, setConvSearch] = useState("");
   const [showEmojiBar, setShowEmojiBar] = useState(false);
+  const [showAttachMenu, setShowAttachMenu] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
 
   const imageInputRef = useRef(null);
   const videoInputRef = useRef(null);
+  const mobileCameraInputRef = useRef(null);
+  const attachMenuRef = useRef(null);
 
   const wsRef = useRef(null);
   const endRef = useRef(null);
@@ -587,10 +593,8 @@ export default function MessagesPage() {
     }
   };
 
-  const handleSelectChatMedia = (type) => (e) => {
+  const stageChatMediaFile = (file, type) => {
     setSendError("");
-    const file = e.target.files?.[0];
-    e.target.value = "";
     if (!file) return;
     const maxBytes = type === "image" ? 10 * 1024 * 1024 : 100 * 1024 * 1024;
     if (file.size > maxBytes) {
@@ -610,6 +614,33 @@ export default function MessagesPage() {
       previewUrl: URL.createObjectURL(file),
     });
   };
+
+  const handleSelectChatMedia = (type) => (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    stageChatMediaFile(file, type);
+  };
+
+  const handleOpenChatCamera = () => {
+    setShowAttachMenu(false);
+    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+    if (isMobile) {
+      mobileCameraInputRef.current?.click();
+    } else {
+      setCameraOpen(true);
+    }
+  };
+
+  useEffect(() => {
+    if (!showAttachMenu) return;
+    const handleOutside = (e) => {
+      if (attachMenuRef.current && !attachMenuRef.current.contains(e.target)) {
+        setShowAttachMenu(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, [showAttachMenu]);
 
   const clearPendingMedia = () => {
     if (pendingMedia?.previewUrl) {
@@ -1169,38 +1200,92 @@ export default function MessagesPage() {
                   onChange={handleSelectChatMedia("video")}
                   className="hidden"
                 />
+                <input
+                  ref={mobileCameraInputRef}
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={handleSelectChatMedia("image")}
+                  className="hidden"
+                />
 
-                <button
-                  type="button"
-                  disabled={uploadingMedia}
-                  onClick={() => imageInputRef.current?.click()}
-                  className="p-2.5 rounded-xl border cursor-pointer shrink-0 transition-colors"
-                  style={{
-                    backgroundColor: "var(--surface-elevated)",
-                    borderColor: "var(--border)",
-                    color: "var(--accent-ink)",
-                  }}
-                  title="Attach photo"
-                  aria-label="Attach photo"
-                >
-                  <ImageIcon size={16} />
-                </button>
+                <div ref={attachMenuRef} className="relative shrink-0">
+                  {showAttachMenu && (
+                    <div
+                      className="absolute bottom-12 left-0 w-44 rounded-2xl border shadow-xl p-1.5 space-y-1 z-30"
+                      style={{
+                        backgroundColor: "var(--surface)",
+                        borderColor: "var(--border)",
+                      }}
+                    >
+                      <button
+                        type="button"
+                        disabled={uploadingMedia}
+                        onClick={() => {
+                          setShowAttachMenu(false);
+                          imageInputRef.current?.click();
+                        }}
+                        className="w-full px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-2.5 cursor-pointer hover:opacity-85"
+                        style={{
+                          backgroundColor: "var(--surface-elevated)",
+                          color: "var(--text-primary)",
+                        }}
+                      >
+                        <ImageIcon size={15} style={{ color: "var(--accent-ink)" }} />
+                        <span>Upload Pics</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={uploadingMedia}
+                        onClick={handleOpenChatCamera}
+                        className="w-full px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-2.5 cursor-pointer hover:opacity-85"
+                        style={{
+                          backgroundColor: "var(--surface-elevated)",
+                          color: "var(--text-primary)",
+                        }}
+                      >
+                        <Camera size={15} style={{ color: "var(--accent-ink)" }} />
+                        <span>Camera</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={uploadingMedia}
+                        onClick={() => {
+                          setShowAttachMenu(false);
+                          videoInputRef.current?.click();
+                        }}
+                        className="w-full px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-2.5 cursor-pointer hover:opacity-85"
+                        style={{
+                          backgroundColor: "var(--surface-elevated)",
+                          color: "var(--text-primary)",
+                        }}
+                      >
+                        <Video size={15} style={{ color: "var(--accent-ink)" }} />
+                        <span>Video</span>
+                      </button>
+                    </div>
+                  )}
 
-                <button
-                  type="button"
-                  disabled={uploadingMedia}
-                  onClick={() => videoInputRef.current?.click()}
-                  className="p-2.5 rounded-xl border cursor-pointer shrink-0 transition-colors"
-                  style={{
-                    backgroundColor: "var(--surface-elevated)",
-                    borderColor: "var(--border)",
-                    color: "var(--accent-ink)",
-                  }}
-                  title="Attach video"
-                  aria-label="Attach video"
-                >
-                  <Video size={16} />
-                </button>
+                  <button
+                    type="button"
+                    disabled={uploadingMedia}
+                    onClick={() => setShowAttachMenu((v) => !v)}
+                    className="p-2.5 rounded-full border cursor-pointer shrink-0 transition-transform active:scale-95"
+                    style={{
+                      backgroundColor: showAttachMenu
+                        ? "var(--accent-soft)"
+                        : "var(--surface-elevated)",
+                      borderColor: showAttachMenu
+                        ? "var(--accent-border)"
+                        : "var(--border)",
+                      color: "var(--accent-ink)",
+                    }}
+                    title="Attach media"
+                    aria-label="Attach media"
+                  >
+                    <Plus size={17} />
+                  </button>
+                </div>
 
                 {!recording ? (
                   <button
@@ -1394,6 +1479,11 @@ export default function MessagesPage() {
           onClose={() => setLightboxOpen(false)}
         />
       )}
+      <CameraCaptureModal
+        open={cameraOpen}
+        onClose={() => setCameraOpen(false)}
+        onCapture={(file) => stageChatMediaFile(file, "image")}
+      />
     </Layout>
   );
 }
