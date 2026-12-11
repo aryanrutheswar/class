@@ -169,6 +169,7 @@ class PublicProfileResponse(UserSummary):
     following_count: int
     posts_count: int
     is_following: bool
+    is_blocked: bool = False
     is_self: bool
     created_at: datetime
 

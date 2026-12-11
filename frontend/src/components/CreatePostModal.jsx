@@ -437,7 +437,7 @@ export default function CreatePostModal({ open, onClose, onCreated }) {
                   onChange={(e) => setShareToStory(e.target.checked)}
                   className="accent-[var(--accent-color)] w-4 h-4"
                 />
-                <span>Also share to my story (expires in 24h)</span>
+                <span>Also share to my story</span>
               </label>
             )}
 

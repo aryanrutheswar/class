@@ -240,10 +240,7 @@ export default function CreateStoryModal({ open, onClose, onCreated }) {
               </div>
             )}
 
-            <div className="flex items-center justify-between gap-2 pt-1 mt-auto">
-              <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                Expires automatically in 24 hours
-              </span>
+            <div className="flex items-center justify-end gap-2 pt-1 mt-auto">
               <button
                 type="submit"
                 disabled={publishing || !mediaItem}

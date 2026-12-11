@@ -846,18 +846,7 @@ export default function MessagesPage() {
             style={{ borderColor: "var(--border)" }}
           >
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <h1 className="font-display font-bold text-base md:text-base">Messages</h1>
-                {wsFailed && (
-                  <span
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-500/10 text-amber-600"
-                    title="Real-time connection interrupted; retrying automatically"
-                  >
-                    <AlertCircle size={10} />
-                    Reconnecting
-                  </span>
-                )}
-              </div>
+              <h1 className="font-display font-bold text-base md:text-base">Messages</h1>
               <button
                 type="button"
                 onClick={openNewChatModal}

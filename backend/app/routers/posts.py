@@ -24,6 +24,7 @@ from app.schemas import (
     PostResponse,
     UserSummary,
 )
+from app.routers.users import get_blocked_user_ids
 from app.security import get_verified_user
 from app.storage import serialize_media_asset
 
@@ -89,6 +90,10 @@ def list_posts(
         if not target:
             return []
         query = query.filter(Post.author_id == target.id)
+
+    blocked_ids = get_blocked_user_ids(db, current_user.id)
+    if blocked_ids:
+        query = query.filter(Post.author_id.notin_(blocked_ids))
 
     if q and q.strip():
         like = f"%{q.strip()}%"

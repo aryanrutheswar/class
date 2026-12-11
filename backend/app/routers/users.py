@@ -4,7 +4,7 @@ from sqlalchemy import case, func, or_
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import Follow, Notification, Post, User
+from app.models import Follow, Notification, Post, User, UserBlock
 from app.schemas import ProfileUpdateRequest, PublicProfileResponse, UserSummary
 from app.security import get_verified_user
 
@@ -45,17 +45,40 @@ def list_students(
     return query.order_by(exact_rank, User.full_name.asc()).limit(25).all()
 
 
+def get_blocked_user_ids(db: Session, user_id: int) -> set[int]:
+    """Return user IDs blocked by user_id OR who have blocked user_id."""
+    rows = (
+        db.query(UserBlock.blocker_id, UserBlock.blocked_id)
+        .filter(
+            or_(
+                UserBlock.blocker_id == user_id,
+                UserBlock.blocked_id == user_id,
+            )
+        )
+        .all()
+    )
+    blocked: set[int] = set()
+    for blocker_id, blocked_id in rows:
+        if blocker_id == user_id:
+            blocked.add(blocked_id)
+        else:
+            blocked.add(blocker_id)
+    return blocked
+
+
 @router.get("/connections", response_model=List[UserSummary])
 def list_connections(
     current_user: User = Depends(get_verified_user),
     db: Session = Depends(get_db),
 ):
     """Return only students the current user already follows."""
+    blocked_ids = get_blocked_user_ids(db, current_user.id)
     following_ids = [
         row[0]
         for row in db.query(Follow.following_id)
         .filter(Follow.follower_id == current_user.id)
         .all()
+        if row[0] not in blocked_ids
     ]
     if not following_ids:
         return []
@@ -64,6 +87,27 @@ def list_connections(
         .filter(User.id.in_(following_ids), User.is_verified.is_(True))
         .order_by(User.full_name.asc())
         .limit(20)
+        .all()
+    )
+
+
+@router.get("/blocked", response_model=List[UserSummary])
+def list_blocked_users(
+    current_user: User = Depends(get_verified_user),
+    db: Session = Depends(get_db),
+):
+    blocked_ids = [
+        row[0]
+        for row in db.query(UserBlock.blocked_id)
+        .filter(UserBlock.blocker_id == current_user.id)
+        .all()
+    ]
+    if not blocked_ids:
+        return []
+    return (
+        db.query(User)
+        .filter(User.id.in_(blocked_ids), User.is_verified.is_(True))
+        .order_by(User.full_name.asc())
         .all()
     )
 
@@ -132,6 +176,15 @@ def get_profile(
         .first()
         is not None
     )
+    is_blocked = (
+        db.query(UserBlock.id)
+        .filter(
+            UserBlock.blocker_id == current_user.id,
+            UserBlock.blocked_id == target.id,
+        )
+        .first()
+        is not None
+    )
 
     return PublicProfileResponse(
         id=target.id,
@@ -147,6 +200,7 @@ def get_profile(
         following_count=following_count,
         posts_count=posts_count,
         is_following=is_following,
+        is_blocked=is_blocked,
         is_self=(target.id == current_user.id),
         created_at=target.created_at,
     )
@@ -222,6 +276,11 @@ def toggle_follow(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Student not found"
         )
+    if user_id in get_blocked_user_ids(db, current_user.id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot follow a blocked user",
+        )
 
     existing = (
         db.query(Follow)
@@ -251,3 +310,45 @@ def toggle_follow(
 
     followers_count = db.query(Follow).filter(Follow.following_id == user_id).count()
     return {"following": following, "followers_count": followers_count}
+
+
+@router.post("/{user_id}/block")
+def toggle_block(
+    user_id: int,
+    current_user: User = Depends(get_verified_user),
+    db: Session = Depends(get_db),
+):
+    if user_id == current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="You cannot block yourself",
+        )
+    target = db.query(User).filter(User.id == user_id).first()
+    if not target:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Student not found"
+        )
+
+    existing = (
+        db.query(UserBlock)
+        .filter(
+            UserBlock.blocker_id == current_user.id,
+            UserBlock.blocked_id == user_id,
+        )
+        .first()
+    )
+    if existing:
+        db.delete(existing)
+        db.commit()
+        return {"blocked": False}
+
+    db.add(UserBlock(blocker_id=current_user.id, blocked_id=user_id))
+    # Remove any follow links in either direction
+    db.query(Follow).filter(
+        or_(
+            (Follow.follower_id == current_user.id) & (Follow.following_id == user_id),
+            (Follow.follower_id == user_id) & (Follow.following_id == current_user.id),
+        )
+    ).delete(synchronize_session=False)
+    db.commit()
+    return {"blocked": True}

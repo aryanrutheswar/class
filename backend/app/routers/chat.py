@@ -21,6 +21,7 @@ from app.schemas import (
     MessageResponse,
     UserSummary,
 )
+from app.routers.users import get_blocked_user_ids
 from app.security import decode_access_token, get_verified_user
 from app.storage import serialize_media_asset
 from app.websocket_manager import ws_manager
@@ -70,6 +71,7 @@ def list_conversations(
     ]
     if not conv_ids:
         return []
+    blocked_ids = get_blocked_user_ids(db, current_user.id)
     convs = (
         db.query(Conversation)
         .options(joinedload(Conversation.members).joinedload(ConversationMember.user))
@@ -77,11 +79,25 @@ def list_conversations(
         .order_by(Conversation.id.desc())
         .all()
     )
+    visible_convs = []
+    for c in convs:
+        if not c.is_group:
+            other_ids = [m.user_id for m in c.members if m.user_id != current_user.id]
+            if any(oid in blocked_ids for oid in other_ids):
+                continue
+        visible_convs.append(c)
 
-    # Batch-fetch the latest message per conversation in one query (eliminates N+1)
+    if not visible_convs:
+        return []
+    visible_ids = [c.id for c in visible_convs]
+
+    # Batch-fetch the latest non-blocked message per conversation in one query
+    msg_filter = [Message.conversation_id.in_(visible_ids)]
+    if blocked_ids:
+        msg_filter.append(Message.sender_id.notin_(blocked_ids))
     latest_id_rows = (
         db.query(func.max(Message.id))
-        .filter(Message.conversation_id.in_(conv_ids))
+        .filter(*msg_filter)
         .group_by(Message.conversation_id)
         .all()
     )
@@ -96,7 +112,7 @@ def list_conversations(
         )
         last_by_conv = {m.conversation_id: m for m in latest_msgs}
 
-    return [_serialize_conversation(c, last_by_conv.get(c.id)) for c in convs]
+    return [_serialize_conversation(c, last_by_conv.get(c.id)) for c in visible_convs]
 
 
 @router.post(
@@ -122,6 +138,12 @@ def create_conversation(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="One or more selected students were not found",
+        )
+    blocked_ids = get_blocked_user_ids(db, current_user.id)
+    if any(uid in blocked_ids for uid in member_set if uid != current_user.id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot message a blocked user",
         )
 
     is_group = payload.is_group or len(member_set) > 2
@@ -196,11 +218,16 @@ def get_messages(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You are not a member of this conversation",
         )
-    msgs = (
+    blocked_ids = get_blocked_user_ids(db, current_user.id)
+    msg_q = (
         db.query(Message)
         .options(joinedload(Message.sender), joinedload(Message.media_assets))
         .filter(Message.conversation_id == conversation_id)
-        .order_by(Message.created_at.asc(), Message.id.asc())
+    )
+    if blocked_ids:
+        msg_q = msg_q.filter(Message.sender_id.notin_(blocked_ids))
+    msgs = (
+        msg_q.order_by(Message.created_at.asc(), Message.id.asc())
         .limit(200)
         .all()
     )
@@ -224,6 +251,15 @@ def _persist_message_sync(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You are not a member of this conversation",
         )
+    conv_obj = db.query(Conversation).filter(Conversation.id == conversation_id).first()
+    blocked_ids = get_blocked_user_ids(db, current_user.id)
+    if conv_obj and not conv_obj.is_group:
+        if any(uid in blocked_ids for uid in member_ids if uid != current_user.id):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Messaging is blocked between these users",
+            )
+    allowed_recipients = [uid for uid in member_ids if uid not in blocked_ids]
 
     media_ids = list(dict.fromkeys(payload.media_ids or []))
     if payload.message_type == "text" and not payload.content.strip() and not media_ids:
@@ -289,7 +325,7 @@ def _persist_message_sync(
     for asset in assets:
         asset.message_id = msg.id
 
-    for uid in member_ids:
+    for uid in allowed_recipients:
         if uid != current_user.id:
             db.add(
                 Notification(
@@ -315,7 +351,7 @@ def _persist_message_sync(
         media=[serialize_media_asset(a) for a in assets],
         created_at=msg.created_at,
     )
-    return member_ids, serialized
+    return allowed_recipients, serialized
 
 
 @router.post(

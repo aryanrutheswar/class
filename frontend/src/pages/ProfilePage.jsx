@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
+  Ban,
   Bookmark,
   Camera,
   Edit3,
@@ -157,6 +158,24 @@ export default function ProfilePage() {
       is_following: res.following,
       followers_count: res.followers_count,
     }));
+  };
+
+  const handleToggleBlock = async () => {
+    if (!profile) return;
+    const res = await apiFetch(`/api/users/${profile.id}/block`, {
+      method: "POST",
+    });
+    if (res.blocked) {
+      setProfile((prev) => ({
+        ...prev,
+        is_blocked: true,
+        is_following: false,
+      }));
+      setPosts([]);
+      setUserStories([]);
+    } else {
+      await loadProfile();
+    }
   };
 
   const openFollowModal = async (mode) => {
@@ -486,6 +505,19 @@ export default function ProfilePage() {
                     <Edit3 size={14} />
                     <span>{editing ? "Cancel" : "Edit Profile"}</span>
                   </button>
+                ) : profile.is_blocked ? (
+                  <button
+                    type="button"
+                    onClick={handleToggleBlock}
+                    className="w-full py-2.5 min-h-[42px] rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer border text-rose-500"
+                    style={{
+                      backgroundColor: "var(--surface-elevated)",
+                      borderColor: "var(--border)",
+                    }}
+                  >
+                    <Ban size={14} />
+                    <span>Unblock @{profile.username}</span>
+                  </button>
                 ) : (
                   <>
                     <button
@@ -496,7 +528,7 @@ export default function ProfilePage() {
                       {profile.is_following ? (
                         <>
                           <UserCheck size={14} />
-                          <span>Following</span>
+                          <span>Unfollow</span>
                         </>
                       ) : (
                         <>
@@ -517,6 +549,20 @@ export default function ProfilePage() {
                     >
                       <MessageCircle size={14} />
                       <span>Message</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleToggleBlock}
+                      className="px-3.5 py-2.5 min-h-[42px] rounded-xl text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer border text-rose-500 shrink-0"
+                      style={{
+                        backgroundColor: "var(--surface-elevated)",
+                        borderColor: "var(--border)",
+                      }}
+                      title="Block user"
+                      aria-label="Block user"
+                    >
+                      <Ban size={14} />
+                      <span>Block</span>
                     </button>
                   </>
                 )}
@@ -595,6 +641,19 @@ export default function ProfilePage() {
                             <span>Settings</span>
                           </Link>
                         </>
+                      ) : profile.is_blocked ? (
+                        <button
+                          type="button"
+                          onClick={handleToggleBlock}
+                          className="px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer border text-rose-500"
+                          style={{
+                            backgroundColor: "var(--surface-elevated)",
+                            borderColor: "var(--border)",
+                          }}
+                        >
+                          <Ban size={14} />
+                          <span>Unblock</span>
+                        </button>
                       ) : (
                         <>
                           <button
@@ -605,7 +664,7 @@ export default function ProfilePage() {
                             {profile.is_following ? (
                               <>
                                 <UserCheck size={14} />
-                                <span>Following</span>
+                                <span>Unfollow</span>
                               </>
                             ) : (
                               <>
@@ -627,6 +686,19 @@ export default function ProfilePage() {
                           >
                             <MessageCircle size={14} />
                             <span>Message</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={handleToggleBlock}
+                            className="px-3.5 py-2 max-md:min-h-[40px] rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer border text-rose-500"
+                            style={{
+                              backgroundColor: "var(--surface-elevated)",
+                              borderColor: "var(--border)",
+                            }}
+                          >
+                            <Ban size={14} />
+                            <span>Block</span>
                           </button>
                         </>
                       )}

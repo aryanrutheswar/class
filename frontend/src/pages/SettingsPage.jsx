@@ -1,6 +1,7 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
+  Ban,
   ChevronRight,
   Palette,
   Settings as SettingsIcon,
@@ -11,11 +12,28 @@ import Avatar from "../components/Avatar";
 import Layout from "../components/Layout";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
+import { apiFetch } from "../utils/api";
 
 export default function SettingsPage() {
   const { user, logout } = useAuth();
   const { preferences } = useTheme();
   const navigate = useNavigate();
+  const [blockedUsers, setBlockedUsers] = useState([]);
+
+  useEffect(() => {
+    apiFetch("/api/users/blocked")
+      .then((list) => setBlockedUsers(Array.isArray(list) ? list : []))
+      .catch(() => {});
+  }, []);
+
+  const handleUnblock = async (targetId) => {
+    const res = await apiFetch(`/api/users/${targetId}/block`, {
+      method: "POST",
+    });
+    if (!res.blocked) {
+      setBlockedUsers((prev) => prev.filter((u) => u.id !== targetId));
+    }
+  };
 
   const handleLogout = async () => {
     await logout();
@@ -136,6 +154,51 @@ export default function SettingsPage() {
               </div>
             </div>
           </div>
+        </div>
+
+        {/* Blocked Accounts */}
+        <div className="cc-card p-4 rounded-2xl space-y-3">
+          <div className="flex items-center gap-2 text-sm font-semibold">
+            <Ban size={16} className="text-rose-500" />
+            <span>Blocked Accounts ({blockedUsers.length})</span>
+          </div>
+          {blockedUsers.length === 0 ? (
+            <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+              You haven&apos;t blocked anyone.
+            </p>
+          ) : (
+            <div className="divide-y" style={{ borderColor: "var(--border)" }}>
+              {blockedUsers.map((b) => (
+                <div
+                  key={b.id}
+                  className="py-2.5 flex items-center justify-between gap-3"
+                  style={{ borderColor: "var(--border)" }}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Avatar name={b.full_name} src={b.avatar_url} size="sm" />
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold truncate">{b.full_name}</div>
+                      <div className="text-[11px] truncate" style={{ color: "var(--text-secondary)" }}>
+                        @{b.username}
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleUnblock(b.id)}
+                    className="px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer shrink-0"
+                    style={{
+                      backgroundColor: "var(--surface-elevated)",
+                      borderColor: "var(--border)",
+                      color: "var(--text-primary)",
+                    }}
+                  >
+                    Unblock
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Logout Card */}

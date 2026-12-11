@@ -12,6 +12,7 @@ from app.schemas import (
     StoryResponse,
     UserSummary,
 )
+from app.routers.users import get_blocked_user_ids
 from app.security import get_verified_user
 from app.storage import (
     get_s3_bucket,
@@ -91,11 +92,13 @@ def list_active_stories(
 ):
     cleanup_expired_stories(db)
     now = utcnow()
+    blocked_ids = get_blocked_user_ids(db, current_user.id)
     followed_ids = [
         row[0]
         for row in db.query(Follow.following_id)
         .filter(Follow.follower_id == current_user.id)
         .all()
+        if row[0] not in blocked_ids
     ]
     visible_authors = list(set(followed_ids + [current_user.id]))
     rows = (
@@ -143,6 +146,8 @@ def list_user_stories(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Student not found"
         )
+    if target.id in get_blocked_user_ids(db, current_user.id):
+        return []
     now = utcnow()
     rows = (
         db.query(Story)

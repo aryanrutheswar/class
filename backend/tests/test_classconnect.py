@@ -591,3 +591,63 @@ def test_stories_followers_and_avatar_auth_me(client: TestClient):
     # Unfollow updates counts
     assert client.post(f"/api/users/{s1['user']['id']}/follow", headers=h2).status_code == 200
     assert client.get(f"/api/users/{s1['user']['username']}/followers", headers=h1).json()["total"] == 0
+
+
+def test_block_and_unblock_visibility_isolation(client: TestClient):
+    s1 = _register_and_verify(client, uuid.uuid4().hex[:8])
+    s2 = _register_and_verify(client, uuid.uuid4().hex[:8])
+    s3 = _register_and_verify(client, uuid.uuid4().hex[:8])
+
+    h1 = {"Authorization": f"Bearer {s1['token']}"}
+    h2 = {"Authorization": f"Bearer {s2['token']}"}
+    h3 = {"Authorization": f"Bearer {s3['token']}"}
+
+    # s1 follows s2 and s3
+    assert client.post(f"/api/users/{s2['user']['id']}/follow", headers=h1).status_code == 200
+    assert client.post(f"/api/users/{s3['user']['id']}/follow", headers=h1).status_code == 200
+
+    # Each posts an achievement
+    p1 = client.post("/api/posts", json={"title": "Post by S1", "content": "Hello", "category": "Project"}, headers=h1).json()
+    p2 = client.post("/api/posts", json={"title": "Post by S2", "content": "Hello", "category": "Project"}, headers=h2).json()
+    p3 = client.post("/api/posts", json={"title": "Post by S3", "content": "Hello", "category": "Project"}, headers=h3).json()
+
+    # Create a group chat with s1, s2, s3 before blocking
+    grp = client.post("/api/conversations", json={"member_ids": [s2["user"]["id"], s3["user"]["id"]], "is_group": True, "name": "Study"}, headers=h1)
+    assert grp.status_code == 201
+    grp_id = grp.json()["id"]
+
+    # s1 blocks s2
+    blk = client.post(f"/api/users/{s2['user']['id']}/block", headers=h1)
+    assert blk.status_code == 200 and blk.json()["blocked"] is True
+
+    # Listed in /api/users/blocked
+    blocked_list = client.get("/api/users/blocked", headers=h1).json()
+    assert [u["id"] for u in blocked_list] == [s2["user"]["id"]]
+
+    # s1 cannot see s2's post, but still sees s3's post
+    s1_feed_ids = {p["id"] for p in client.get("/api/posts?tab=all", headers=h1).json()}
+    assert p2["id"] not in s1_feed_ids
+    assert p3["id"] in s1_feed_ids
+
+    # s2 cannot see s1's post, but still sees s3's post
+    s2_feed_ids = {p["id"] for p in client.get("/api/posts?tab=all", headers=h2).json()}
+    assert p1["id"] not in s2_feed_ids
+    assert p3["id"] in s2_feed_ids
+
+    # Direct DM creation between s1 and s2 is blocked (403)
+    assert client.post("/api/conversations", json={"member_ids": [s2["user"]["id"]], "is_group": False}, headers=h1).status_code == 403
+
+    # In group chat, s1's message is visible to s3 but hidden from s2
+    gm = client.post(f"/api/conversations/{grp_id}/messages", json={"content": "Group update", "message_type": "text"}, headers=h1)
+    assert gm.status_code == 201
+    s3_msgs = client.get(f"/api/conversations/{grp_id}/messages", headers=h3).json()
+    s2_msgs = client.get(f"/api/conversations/{grp_id}/messages", headers=h2).json()
+    assert any(m["content"] == "Group update" for m in s3_msgs)
+    assert all(m["sender_id"] != s1["user"]["id"] for m in s2_msgs)
+
+    # s1 unblocks s2
+    unblk = client.post(f"/api/users/{s2['user']['id']}/block", headers=h1)
+    assert unblk.status_code == 200 and unblk.json()["blocked"] is False
+    assert client.get("/api/users/blocked", headers=h1).json() == []
+    s2_feed_after = {p["id"] for p in client.get("/api/posts?tab=all", headers=h2).json()}
+    assert p1["id"] in s2_feed_after
