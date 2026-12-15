@@ -28,6 +28,7 @@ import Layout from "../components/Layout";
 import MediaLightbox from "../components/MediaLightbox";
 import { useAuth } from "../context/AuthContext";
 import { apiFetch, getStoredToken, uploadMediaFile, withMediaToken } from "../utils/api";
+import { notifyDeviceNewMessage } from "../utils/deviceNotifications";
 
 function VoiceBubble({ message, isMine }) {
   const audioRef = useRef(null);
@@ -458,11 +459,19 @@ export default function MessagesPage() {
               setMessages((prev) =>
                 prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]
               );
+              if (msg.sender_id !== user?.id && document.hidden) {
+                notifyDeviceNewMessage(msg, {
+                  onClick: () => setActiveId(msg.conversation_id),
+                });
+              }
             } else if (msg.sender_id !== user?.id) {
               setUnreadCounts((prev) => ({
                 ...prev,
                 [msg.conversation_id]: (prev[msg.conversation_id] || 0) + 1,
               }));
+              notifyDeviceNewMessage(msg, {
+                onClick: () => setActiveId(msg.conversation_id),
+              });
             }
           } else if (
             data.event === "typing" &&

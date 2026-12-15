@@ -182,6 +182,9 @@ def test_social_features_chat_and_websocket(client: TestClient):
             headers=h1,
         )
         assert send_res.status_code == 201
+        s2_notifs = client.get("/api/notifications", headers=h2)
+        assert s2_notifs.status_code == 200
+        assert all(n["type"] != "message" for n in s2_notifs.json())
         ev1 = ws1.receive_json()
         ev2 = ws2.receive_json()
         assert ev1["event"] == "new_message"

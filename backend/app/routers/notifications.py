@@ -18,7 +18,10 @@ def list_notifications(
     items = (
         db.query(Notification)
         .options(joinedload(Notification.actor))
-        .filter(Notification.user_id == current_user.id)
+        .filter(
+            Notification.user_id == current_user.id,
+            Notification.type != "message",
+        )
         .order_by(Notification.created_at.desc(), Notification.id.desc())
         .limit(50)
         .all()
@@ -67,6 +70,7 @@ def mark_all_read(
 ):
     db.query(Notification).filter(
         Notification.user_id == current_user.id,
+        Notification.type != "message",
         Notification.is_read.is_(False),
     ).update({"is_read": True})
     db.commit()

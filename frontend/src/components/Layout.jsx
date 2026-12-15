@@ -11,7 +11,11 @@ import {
   User,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
-import { apiFetch } from "../utils/api";
+import { apiFetch, getStoredToken } from "../utils/api";
+import {
+  notifyDeviceNewMessage,
+  requestDeviceNotificationPermission,
+} from "../utils/deviceNotifications";
 import ApolloLogo from "./ApolloLogo";
 import Avatar from "./Avatar";
 import RightSidebar from "./RightSidebar";
@@ -41,15 +45,8 @@ export default function Layout({
       try {
         const notifs = await apiFetch("/api/notifications");
         if (active && Array.isArray(notifs)) {
-          const unread = notifs.filter((n) => !n.is_read);
+          const unread = notifs.filter((n) => !n.is_read && n.type !== "message");
           setUnreadCount(unread.length);
-          setUnreadMsgCount(
-            unread.filter(
-              (n) =>
-                n.type === "message" ||
-                (n.message || "").toLowerCase().includes("message")
-            ).length
-          );
         }
       } catch {
         // Ignore transient fetch errors
@@ -96,6 +93,84 @@ export default function Layout({
       window.removeEventListener("cc:follow-changed", handleFollowChanged);
     };
   }, []);
+
+  // Request browser/device notification permission on first user gesture
+  useEffect(() => {
+    if (!user?.id) return;
+    const onFirstGesture = () => {
+      requestDeviceNotificationPermission();
+    };
+    window.addEventListener("pointerdown", onFirstGesture, { once: true, passive: true });
+    return () => {
+      window.removeEventListener("pointerdown", onFirstGesture);
+    };
+  }, [user?.id]);
+
+  // Listen for incoming chat messages while outside /messages and notify to device
+  useEffect(() => {
+    if (location.pathname === "/messages") {
+      setUnreadMsgCount(0);
+      return;
+    }
+    const token = getStoredToken();
+    if (!token || !user?.id) return;
+
+    let disposed = false;
+    let ws = null;
+    let reconnectTimer = null;
+    let heartbeatTimer = null;
+
+    const connect = () => {
+      if (disposed) return;
+      const protocol = window.location.protocol === "https:" ? "wss" : "ws";
+      const envWsBase = (import.meta.env.VITE_WS_BASE_URL || "").trim().replace(/\/$/, "");
+      const wsBase = envWsBase
+        ? envWsBase.replace(/^https:/i, "wss:").replace(/^http:/i, "ws:")
+        : `${protocol}://${window.location.host}`;
+      ws = new WebSocket(`${wsBase}/ws/chat?token=${encodeURIComponent(token)}`);
+
+      ws.onopen = () => {
+        clearInterval(heartbeatTimer);
+        heartbeatTimer = setInterval(() => {
+          if (ws?.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ event: "ping" }));
+          }
+        }, 25000);
+      };
+
+      ws.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          if (data.event === "new_message" && data.message) {
+            const msg = data.message;
+            if (msg.sender_id !== user.id) {
+              setUnreadMsgCount((c) => c + 1);
+              notifyDeviceNewMessage(msg, {
+                onClick: () => navigate(`/messages?conv=${msg.conversation_id}`),
+              });
+            }
+          }
+        } catch {
+          // Ignore malformed packets
+        }
+      };
+
+      ws.onclose = () => {
+        clearInterval(heartbeatTimer);
+        if (!disposed) {
+          reconnectTimer = setTimeout(connect, 5000);
+        }
+      };
+    };
+
+    connect();
+    return () => {
+      disposed = true;
+      clearTimeout(reconnectTimer);
+      clearInterval(heartbeatTimer);
+      if (ws) ws.close();
+    };
+  }, [location.pathname, user?.id, navigate]);
 
   const handleLogout = async () => {
     await logout();

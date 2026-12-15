@@ -51,7 +51,7 @@ export default function NotificationsPage() {
             <div className="min-w-0">
               <h1 className="font-display font-bold text-lg md:text-xl">Notifications</h1>
               <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-                Activity across your posts, followers, and messages
+                Activity across your posts and followers
               </p>
             </div>
           </div>

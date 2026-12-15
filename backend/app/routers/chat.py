@@ -325,17 +325,6 @@ def _persist_message_sync(
     for asset in assets:
         asset.message_id = msg.id
 
-    for uid in allowed_recipients:
-        if uid != current_user.id:
-            db.add(
-                Notification(
-                    user_id=uid,
-                    actor_id=current_user.id,
-                    type="message",
-                    reference_id=conversation_id,
-                    message=f"{current_user.full_name} sent you a message",
-                )
-            )
     db.commit()
 
     # Build response directly from in-memory objects (avoids 2 extra SELECT round-trips)
