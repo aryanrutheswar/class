@@ -82,6 +82,21 @@ export default function Layout({
     };
   }, [user?.username]);
 
+  useEffect(() => {
+    const handleFollowChanged = (event) => {
+      const detail = event?.detail;
+      if (!detail || typeof detail.myFollowingCount !== "number") return;
+      setMyStats((prev) => ({
+        ...prev,
+        following_count: detail.myFollowingCount,
+      }));
+    };
+    window.addEventListener("cc:follow-changed", handleFollowChanged);
+    return () => {
+      window.removeEventListener("cc:follow-changed", handleFollowChanged);
+    };
+  }, []);
+
   const handleLogout = async () => {
     await logout();
     navigate("/login");

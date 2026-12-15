@@ -42,8 +42,21 @@ export default function RightSidebar() {
       }
     };
     loadSidebarData();
+    const handleFollowChanged = () => {
+      apiFetch("/api/users/connections")
+        .then((usersData) => {
+          if (!active) return;
+          const others = Array.isArray(usersData)
+            ? usersData.filter((u) => u.id !== user?.id).slice(0, 5)
+            : [];
+          setClassmates(others);
+        })
+        .catch(() => {});
+    };
+    window.addEventListener("cc:follow-changed", handleFollowChanged);
     return () => {
       active = false;
+      window.removeEventListener("cc:follow-changed", handleFollowChanged);
     };
   }, [user?.id]);
 

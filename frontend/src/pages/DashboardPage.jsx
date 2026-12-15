@@ -50,14 +50,26 @@ export default function DashboardPage() {
   }, []);
 
   useEffect(() => {
-    apiFetch("/api/users/connections")
-      .then((list) => {
-        if (Array.isArray(list)) {
-          setPeers(list.filter((u) => u.id !== user?.id).slice(0, 10));
-        }
-      })
-      .catch(() => {});
+    const loadConnections = () => {
+      apiFetch("/api/users/connections")
+        .then((list) => {
+          if (Array.isArray(list)) {
+            setPeers(list.filter((u) => u.id !== user?.id).slice(0, 10));
+          }
+        })
+        .catch(() => {});
+    };
+    loadConnections();
     loadStories();
+
+    const handleFollowChanged = () => {
+      loadConnections();
+      loadStories();
+    };
+    window.addEventListener("cc:follow-changed", handleFollowChanged);
+    return () => {
+      window.removeEventListener("cc:follow-changed", handleFollowChanged);
+    };
   }, [user?.id, loadStories]);
 
   const fetchPosts = useCallback(async () => {

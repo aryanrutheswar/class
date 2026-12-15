@@ -209,6 +209,7 @@ def get_profile(
 @router.get("/{username}/followers")
 def list_followers(
     username: str,
+    q: Optional[str] = Query(default=None, max_length=80),
     limit: int = Query(default=30, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     current_user: User = Depends(get_verified_user),
@@ -224,6 +225,12 @@ def list_followers(
         .join(Follow, Follow.follower_id == User.id)
         .filter(Follow.following_id == target.id, User.is_verified.is_(True))
     )
+    cleaned = (q or "").strip().lstrip("@")
+    if cleaned:
+        like = f"%{cleaned}%"
+        base_q = base_q.filter(
+            or_(User.username.ilike(like), User.full_name.ilike(like))
+        )
     total = base_q.count()
     rows = base_q.order_by(Follow.created_at.desc()).offset(offset).limit(limit).all()
     return {
@@ -236,6 +243,7 @@ def list_followers(
 @router.get("/{username}/following")
 def list_following(
     username: str,
+    q: Optional[str] = Query(default=None, max_length=80),
     limit: int = Query(default=30, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     current_user: User = Depends(get_verified_user),
@@ -251,6 +259,12 @@ def list_following(
         .join(Follow, Follow.following_id == User.id)
         .filter(Follow.follower_id == target.id, User.is_verified.is_(True))
     )
+    cleaned = (q or "").strip().lstrip("@")
+    if cleaned:
+        like = f"%{cleaned}%"
+        base_q = base_q.filter(
+            or_(User.username.ilike(like), User.full_name.ilike(like))
+        )
     total = base_q.count()
     rows = base_q.order_by(Follow.created_at.desc()).offset(offset).limit(limit).all()
     return {
@@ -309,7 +323,12 @@ def toggle_follow(
         following = True
 
     followers_count = db.query(Follow).filter(Follow.following_id == user_id).count()
-    return {"following": following, "followers_count": followers_count}
+    my_following_count = db.query(Follow).filter(Follow.follower_id == current_user.id).count()
+    return {
+        "following": following,
+        "followers_count": followers_count,
+        "my_following_count": my_following_count,
+    }
 
 
 @router.post("/{user_id}/block")

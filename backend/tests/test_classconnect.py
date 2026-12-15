@@ -651,3 +651,49 @@ def test_block_and_unblock_visibility_isolation(client: TestClient):
     assert client.get("/api/users/blocked", headers=h1).json() == []
     s2_feed_after = {p["id"] for p in client.get("/api/posts?tab=all", headers=h2).json()}
     assert p1["id"] in s2_feed_after
+
+
+def test_follow_search_and_counts(client: TestClient):
+    s1 = _register_and_verify(client, f"alice_{uuid.uuid4().hex[:6]}")
+    s2 = _register_and_verify(client, f"bob_{uuid.uuid4().hex[:6]}")
+    s3 = _register_and_verify(client, f"charlie_{uuid.uuid4().hex[:6]}")
+
+    h1 = {"Authorization": f"Bearer {s1['token']}"}
+    h2 = {"Authorization": f"Bearer {s2['token']}"}
+    h3 = {"Authorization": f"Bearer {s3['token']}"}
+
+    # Bob and Charlie follow Alice
+    r2 = client.post(f"/api/users/{s1['user']['id']}/follow", headers=h2)
+    assert r2.status_code == 200
+    assert r2.json()["following"] is True
+    assert r2.json()["followers_count"] == 1
+    assert r2.json()["my_following_count"] == 1
+
+    r3 = client.post(f"/api/users/{s1['user']['id']}/follow", headers=h3)
+    assert r3.status_code == 200
+    assert r3.json()["followers_count"] == 2
+    assert r3.json()["my_following_count"] == 1
+
+    # Search Alice's followers
+    all_f = client.get(f"/api/users/{s1['user']['username']}/followers", headers=h1).json()
+    assert all_f["total"] == 2
+
+    bob_q = client.get(f"/api/users/{s1['user']['username']}/followers?q=bob_", headers=h1).json()
+    assert bob_q["total"] == 1
+    assert bob_q["items"][0]["username"] == s2["user"]["username"]
+
+    # Alice follows Bob and Charlie, then searches her following list
+    client.post(f"/api/users/{s2['user']['id']}/follow", headers=h1)
+    r_al_ch = client.post(f"/api/users/{s3['user']['id']}/follow", headers=h1)
+    assert r_al_ch.json()["my_following_count"] == 2
+
+    charlie_q = client.get(f"/api/users/{s1['user']['username']}/following?q=@charlie_", headers=h1).json()
+    assert charlie_q["total"] == 1
+    assert charlie_q["items"][0]["username"] == s3["user"]["username"]
+
+    # Unfollow Charlie updates my_following_count immediately
+    unfollow_r = client.post(f"/api/users/{s3['user']['id']}/follow", headers=h1)
+    assert unfollow_r.status_code == 200
+    assert unfollow_r.json()["following"] is False
+    assert unfollow_r.json()["my_following_count"] == 1
+

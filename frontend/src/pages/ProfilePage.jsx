@@ -12,6 +12,7 @@ import {
   Loader2,
   MessageCircle,
   Plus,
+  Search,
   Settings,
   Trash2,
   UserCheck,
@@ -81,6 +82,8 @@ export default function ProfilePage() {
   const [followItems, setFollowItems] = useState([]);
   const [followHasMore, setFollowHasMore] = useState(false);
   const [followLoading, setFollowLoading] = useState(false);
+  const [followQuery, setFollowQuery] = useState("");
+  const followReqRef = useRef(0);
   const [unfollowingId, setUnfollowingId] = useState(null);
   const [form, setForm] = useState({
     full_name: "",
@@ -150,14 +153,60 @@ export default function ProfilePage() {
 
   const handleToggleFollow = async () => {
     if (!profile) return;
-    const res = await apiFetch(`/api/users/${profile.id}/follow`, {
-      method: "POST",
-    });
-    setProfile((prev) => ({
-      ...prev,
-      is_following: res.following,
-      followers_count: res.followers_count,
-    }));
+    const prevFollowing = Boolean(profile.is_following);
+    const prevCount = profile.followers_count || 0;
+    const optimisticFollowing = !prevFollowing;
+    const optimisticCount = Math.max(0, prevCount + (optimisticFollowing ? 1 : -1));
+
+    setProfile((prev) =>
+      prev
+        ? {
+            ...prev,
+            is_following: optimisticFollowing,
+            followers_count: optimisticCount,
+          }
+        : prev
+    );
+
+    try {
+      const res = await apiFetch(`/api/users/${profile.id}/follow`, {
+        method: "POST",
+      });
+      setProfile((prev) =>
+        prev
+          ? {
+              ...prev,
+              is_following: res.following,
+              followers_count: res.followers_count,
+            }
+          : prev
+      );
+      window.dispatchEvent(
+        new CustomEvent("cc:follow-changed", {
+          detail: {
+            targetUserId: profile.id,
+            following: res.following,
+            followersCount: res.followers_count,
+            myFollowingCount: res.my_following_count,
+          },
+        })
+      );
+      apiFetch(`/api/users/${encodeURIComponent(profile.username)}/stories`)
+        .then((storiesList) => {
+          setUserStories(Array.isArray(storiesList) ? storiesList : []);
+        })
+        .catch(() => {});
+    } catch {
+      setProfile((prev) =>
+        prev
+          ? {
+              ...prev,
+              is_following: prevFollowing,
+              followers_count: prevCount,
+            }
+          : prev
+      );
+    }
   };
 
   const handleToggleBlock = async () => {
@@ -178,38 +227,63 @@ export default function ProfilePage() {
     }
   };
 
-  const openFollowModal = async (mode) => {
+  const fetchFollowList = useCallback(
+    async (mode, queryText, offsetVal = 0) => {
+      if (!profile || !mode) return;
+      const reqId = ++followReqRef.current;
+      setFollowLoading(true);
+      try {
+        const params = new URLSearchParams({
+          limit: "30",
+          offset: String(offsetVal),
+        });
+        if (queryText.trim()) {
+          params.set("q", queryText.trim());
+        }
+        const res = await apiFetch(
+          `/api/users/${encodeURIComponent(profile.username)}/${mode}?${params.toString()}`
+        );
+        if (reqId !== followReqRef.current) return;
+        const nextItems = Array.isArray(res?.items) ? res.items : [];
+        if (offsetVal === 0) {
+          setFollowItems(nextItems);
+        } else {
+          setFollowItems((prev) => [...prev, ...nextItems]);
+        }
+        setFollowHasMore(Boolean(res?.has_more));
+      } catch {
+        if (reqId === followReqRef.current && offsetVal === 0) {
+          setFollowItems([]);
+        }
+      } finally {
+        if (reqId === followReqRef.current) {
+          setFollowLoading(false);
+        }
+      }
+    },
+    [profile]
+  );
+
+  const openFollowModal = (mode) => {
     if (!profile) return;
-    setFollowModalMode(mode);
+    setFollowQuery("");
     setFollowItems([]);
     setFollowHasMore(false);
-    setFollowLoading(true);
-    try {
-      const res = await apiFetch(
-        `/api/users/${encodeURIComponent(profile.username)}/${mode}?limit=30&offset=0`
-      );
-      setFollowItems(Array.isArray(res?.items) ? res.items : []);
-      setFollowHasMore(Boolean(res?.has_more));
-    } catch {
-      setFollowItems([]);
-    } finally {
-      setFollowLoading(false);
-    }
+    setFollowModalMode(mode);
   };
+
+  useEffect(() => {
+    if (!followModalMode || !profile) return;
+    const delay = followQuery.trim() ? 200 : 0;
+    const timer = setTimeout(() => {
+      fetchFollowList(followModalMode, followQuery, 0);
+    }, delay);
+    return () => clearTimeout(timer);
+  }, [followModalMode, followQuery, profile, fetchFollowList]);
 
   const loadMoreFollows = async () => {
     if (!profile || !followModalMode || followLoading || !followHasMore) return;
-    setFollowLoading(true);
-    try {
-      const res = await apiFetch(
-        `/api/users/${encodeURIComponent(profile.username)}/${followModalMode}?limit=30&offset=${followItems.length}`
-      );
-      const next = Array.isArray(res?.items) ? res.items : [];
-      setFollowItems((prev) => [...prev, ...next]);
-      setFollowHasMore(Boolean(res?.has_more));
-    } finally {
-      setFollowLoading(false);
-    }
+    await fetchFollowList(followModalMode, followQuery, followItems.length);
   };
 
   const handleUnfollowFromModal = async (targetUserId) => {
@@ -224,9 +298,22 @@ export default function ProfilePage() {
           prev
             ? {
                 ...prev,
-                following_count: Math.max(0, (prev.following_count || 1) - 1),
+                following_count:
+                  typeof res.my_following_count === "number"
+                    ? res.my_following_count
+                    : Math.max(0, (prev.following_count || 1) - 1),
               }
             : prev
+        );
+        window.dispatchEvent(
+          new CustomEvent("cc:follow-changed", {
+            detail: {
+              targetUserId,
+              following: false,
+              followersCount: res.followers_count,
+              myFollowingCount: res.my_following_count,
+            },
+          })
         );
       }
     } finally {
@@ -1169,6 +1256,48 @@ export default function ProfilePage() {
               </button>
             </div>
 
+            <div className="px-4 py-2.5 border-b" style={{ borderColor: "var(--border)" }}>
+              <div className="relative flex items-center">
+                <Search
+                  size={15}
+                  className="absolute left-3 pointer-events-none"
+                  style={{ color: "var(--text-secondary)" }}
+                />
+                <input
+                  type="text"
+                  value={followQuery}
+                  onChange={(e) => setFollowQuery(e.target.value)}
+                  placeholder={
+                    followModalMode === "followers"
+                      ? "Search followers by name or @username..."
+                      : "Search following by name or @username..."
+                  }
+                  aria-label={
+                    followModalMode === "followers"
+                      ? "Search followers"
+                      : "Search following"
+                  }
+                  className="w-full pl-9 pr-8 py-2 rounded-xl text-sm border focus:outline-none"
+                  style={{
+                    backgroundColor: "var(--surface-elevated)",
+                    borderColor: "var(--border)",
+                    color: "var(--text-primary)",
+                  }}
+                />
+                {followQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setFollowQuery("")}
+                    aria-label="Clear search"
+                    className="absolute right-2.5 p-1 rounded-full cursor-pointer"
+                    style={{ color: "var(--text-secondary)" }}
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
+            </div>
+
             <div className="flex-1 overflow-y-auto divide-y" style={{ borderColor: "var(--border)" }}>
               {followLoading && followItems.length === 0 ? (
                 <div className="p-6 text-center text-xs" style={{ color: "var(--text-secondary)" }}>
@@ -1176,9 +1305,11 @@ export default function ProfilePage() {
                 </div>
               ) : followItems.length === 0 ? (
                 <div className="p-8 text-center text-sm" style={{ color: "var(--text-secondary)" }}>
-                  {followModalMode === "followers"
-                    ? "No followers yet."
-                    : "Not following anyone yet."}
+                  {followQuery.trim()
+                    ? `No ${followModalMode} matching "${followQuery.trim()}".`
+                    : followModalMode === "followers"
+                      ? "No followers yet."
+                      : "Not following anyone yet."}
                 </div>
               ) : (
                 followItems.map((item) => (
