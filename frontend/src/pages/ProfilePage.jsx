@@ -8,6 +8,7 @@ import {
   ExternalLink,
   GraduationCap,
   Grid,
+  Image as ImageIcon,
   Link2,
   Loader2,
   MessageCircle,
@@ -20,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import Avatar from "../components/Avatar";
+import CameraCaptureModal from "../components/CameraCaptureModal";
 import CreatePostModal from "../components/CreatePostModal";
 import CreateStoryModal from "../components/CreateStoryModal";
 import Layout from "../components/Layout";
@@ -102,11 +104,28 @@ export default function ProfilePage() {
   const [savingProfile, setSavingProfile] = useState(false);
   const avatarInputRef = useRef(null);
 
+  // Instagram-style Profile Picture Preview & Editor Modal
+  const [showAvatarModal, setShowAvatarModal] = useState(false);
+  const [showAvatarSourcePicker, setShowAvatarSourcePicker] = useState(false);
+  const [showAvatarCamera, setShowAvatarCamera] = useState(false);
+  const [modalAvatarFile, setModalAvatarFile] = useState(null);
+  const [modalAvatarPreview, setModalAvatarPreview] = useState("");
+  const [modalAvatarProgress, setModalAvatarProgress] = useState(0);
+  const [modalAvatarSaving, setModalAvatarSaving] = useState(false);
+  const [modalAvatarError, setModalAvatarError] = useState("");
+  const modalGalleryInputRef = useRef(null);
+
   useEffect(() => {
     return () => {
       if (avatarPreview) URL.revokeObjectURL(avatarPreview);
     };
   }, [avatarPreview]);
+
+  useEffect(() => {
+    return () => {
+      if (modalAvatarPreview) URL.revokeObjectURL(modalAvatarPreview);
+    };
+  }, [modalAvatarPreview]);
 
   const loadProfile = useCallback(async () => {
     setLoading(true);
@@ -355,6 +374,119 @@ export default function ProfilePage() {
     setForm((p) => ({ ...p, avatar_url: "" }));
   };
 
+  const openAvatarModal = () => {
+    if (!profile) return;
+    setModalAvatarError("");
+    setShowAvatarSourcePicker(false);
+    setShowAvatarModal(true);
+  };
+
+  const closeAvatarModal = () => {
+    if (modalAvatarSaving) return;
+    if (modalAvatarPreview) URL.revokeObjectURL(modalAvatarPreview);
+    setModalAvatarFile(null);
+    setModalAvatarPreview("");
+    setModalAvatarProgress(0);
+    setModalAvatarError("");
+    setShowAvatarSourcePicker(false);
+    setShowAvatarCamera(false);
+    setShowAvatarModal(false);
+  };
+
+  const applyModalAvatarFile = (file) => {
+    setModalAvatarError("");
+    if (!file) return;
+    if (!ALLOWED_AVATAR_TYPES.includes(file.type)) {
+      setModalAvatarError("Please select a JPG, JPEG, PNG, or WebP image.");
+      return;
+    }
+    if (file.size > MAX_AVATAR_BYTES) {
+      setModalAvatarError("Profile picture must be 10 MB or smaller.");
+      return;
+    }
+    if (modalAvatarPreview) URL.revokeObjectURL(modalAvatarPreview);
+    setModalAvatarFile(file);
+    setModalAvatarPreview(URL.createObjectURL(file));
+    setShowAvatarSourcePicker(false);
+  };
+
+  const handleModalSelectAvatar = (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    applyModalAvatarFile(file);
+  };
+
+  const handleModalCameraCapture = (file) => {
+    setShowAvatarCamera(false);
+    applyModalAvatarFile(file);
+  };
+
+  const handleModalCancelPreview = () => {
+    if (modalAvatarSaving) return;
+    if (modalAvatarPreview) URL.revokeObjectURL(modalAvatarPreview);
+    setModalAvatarFile(null);
+    setModalAvatarPreview("");
+    setModalAvatarError("");
+    setModalAvatarProgress(0);
+  };
+
+  const handleModalSaveAvatar = async () => {
+    if (!modalAvatarFile || !profile || !(profile.is_self || profile.id === user?.id)) {
+      return;
+    }
+    setModalAvatarError("");
+    setModalAvatarSaving(true);
+    setModalAvatarProgress(0);
+    try {
+      const uploaded = await uploadMediaFile(modalAvatarFile, {
+        scope: "avatar",
+        onProgress: setModalAvatarProgress,
+      });
+      const updated = await apiFetch("/api/users/me", {
+        method: "PUT",
+        body: JSON.stringify({
+          full_name: profile.full_name || "",
+          username: profile.username || "",
+          bio: profile.bio || "",
+          website_url: profile.website_url || "",
+          avatar_url: uploaded.url,
+          university: profile.university || "",
+          major: profile.major || "",
+          graduation_year: profile.graduation_year || null,
+        }),
+      });
+
+      const nextAvatar = updated.avatar_url || uploaded.url;
+      setProfile((prev) => (prev ? { ...prev, ...updated, avatar_url: nextAvatar } : prev));
+      setForm((p) => ({ ...p, avatar_url: nextAvatar }));
+      setPosts((prev) =>
+        prev.map((post) =>
+          post.author?.id === updated.id
+            ? { ...post, author: { ...post.author, avatar_url: nextAvatar } }
+            : post
+        )
+      );
+      setSavedPosts((prev) =>
+        prev.map((post) =>
+          post.author?.id === updated.id
+            ? { ...post, author: { ...post.author, avatar_url: nextAvatar } }
+            : post
+        )
+      );
+
+      await refreshMe();
+      if (modalAvatarPreview) URL.revokeObjectURL(modalAvatarPreview);
+      setModalAvatarFile(null);
+      setModalAvatarPreview("");
+      setShowAvatarModal(false);
+    } catch (err) {
+      setModalAvatarError(err.message || "Could not update profile picture.");
+    } finally {
+      setModalAvatarSaving(false);
+      setModalAvatarProgress(0);
+    }
+  };
+
   const handleSaveProfile = async (e) => {
     e.preventDefault();
     setProfileError("");
@@ -482,19 +614,15 @@ export default function ProfilePage() {
               <div className="flex items-center gap-5">
                 <button
                   type="button"
-                  onClick={() => userStories.length > 0 && setShowStoryViewer(true)}
-                  className={`rounded-full p-0.5 shrink-0 ${
-                    userStories.length > 0 ? "cursor-pointer" : "cursor-default"
-                  }`}
+                  onClick={openAvatarModal}
+                  className="rounded-full p-0.5 shrink-0 cursor-pointer transition-transform active:scale-95"
                   style={{
                     border:
                       userStories.length > 0
                         ? "2.5px solid var(--accent-color)"
                         : "2px solid transparent",
                   }}
-                  aria-label={
-                    userStories.length > 0 ? "View active stories" : "Profile picture"
-                  }
+                  aria-label="View profile picture"
                 >
                   <Avatar
                     name={profile.full_name}
@@ -662,19 +790,15 @@ export default function ProfilePage() {
                 <div className="flex justify-center sm:justify-start">
                   <button
                     type="button"
-                    onClick={() => userStories.length > 0 && setShowStoryViewer(true)}
-                    className={`rounded-full p-0.5 shrink-0 ${
-                      userStories.length > 0 ? "cursor-pointer" : "cursor-default"
-                    }`}
+                    onClick={openAvatarModal}
+                    className="rounded-full p-0.5 shrink-0 cursor-pointer transition-transform hover:scale-[1.02] active:scale-95"
                     style={{
                       border:
                         userStories.length > 0
                           ? "2.5px solid var(--accent-color)"
                           : "2px solid transparent",
                     }}
-                    aria-label={
-                      userStories.length > 0 ? "View active stories" : "Profile picture"
-                    }
+                    aria-label="View profile picture"
                   >
                     <Avatar
                       name={profile.full_name}
@@ -1371,6 +1495,232 @@ export default function ProfilePage() {
           </div>
         </div>
       )}
+      {/* Instagram-style Profile Picture Preview & Editor Modal */}
+      {showAvatarModal && profile && (
+        <div
+          className="fixed inset-0 z-[70] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Profile picture preview"
+          onClick={closeAvatarModal}
+        >
+          <div
+            className="cc-card cc-no-pop w-full max-w-sm rounded-3xl p-5 sm:p-6 space-y-5 text-center shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div className="text-left min-w-0">
+                <div
+                  className="text-xs font-semibold truncate"
+                  style={{ color: "var(--accent-ink)" }}
+                >
+                  @{profile.username}
+                </div>
+                <h2 className="font-display font-bold text-base truncate">
+                  {modalAvatarPreview ? "Preview Profile Photo" : "Profile Photo"}
+                </h2>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {userStories.length > 0 && !modalAvatarPreview && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      closeAvatarModal();
+                      setShowStoryViewer(true);
+                    }}
+                    className="px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer border"
+                    style={{
+                      backgroundColor: "var(--accent-soft)",
+                      borderColor: "var(--accent-border)",
+                      color: "var(--accent-ink)",
+                    }}
+                  >
+                    View Story
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={closeAvatarModal}
+                  disabled={modalAvatarSaving}
+                  aria-label="Close"
+                  className="p-1.5 rounded-full cursor-pointer disabled:opacity-50"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  <X size={18} />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex justify-center py-2">
+              {modalAvatarPreview ? (
+                <div
+                  className="w-52 h-52 sm:w-60 sm:h-60 rounded-full overflow-hidden border-2 shadow-lg"
+                  style={{ borderColor: "var(--accent-border)" }}
+                >
+                  <img
+                    src={modalAvatarPreview}
+                    alt="New profile preview"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+              ) : (
+                <div
+                  className="rounded-full p-1 shadow-lg"
+                  style={{ border: "2px solid var(--accent-border)" }}
+                >
+                  <Avatar
+                    name={profile.full_name}
+                    src={profile.avatar_url}
+                    size="2xl"
+                    highlight
+                  />
+                </div>
+              )}
+            </div>
+
+            {modalAvatarError && (
+              <div className="text-xs text-rose-500 font-medium px-2">
+                {modalAvatarError}
+              </div>
+            )}
+
+            {modalAvatarSaving && (
+              <div
+                className="text-xs font-medium flex items-center justify-center gap-1.5"
+                style={{ color: "var(--accent-ink)" }}
+              >
+                <Loader2 size={14} className="animate-spin" />
+                <span>
+                  {modalAvatarProgress > 0
+                    ? `Uploading... ${modalAvatarProgress}%`
+                    : "Saving profile photo..."}
+                </span>
+              </div>
+            )}
+
+            {(profile.is_self || profile.id === user?.id) && (
+              <input
+                ref={modalGalleryInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={handleModalSelectAvatar}
+                className="hidden"
+              />
+            )}
+
+            {showAvatarSourcePicker &&
+              !modalAvatarPreview &&
+              (profile.is_self || profile.id === user?.id) && (
+                <div
+                  className="grid grid-cols-2 gap-2 p-2.5 rounded-2xl border"
+                  style={{
+                    backgroundColor: "var(--surface-elevated)",
+                    borderColor: "var(--border)",
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => modalGalleryInputRef.current?.click()}
+                    className="py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer border"
+                    style={{
+                      backgroundColor: "var(--surface-card)",
+                      borderColor: "var(--border)",
+                      color: "var(--text-primary)",
+                    }}
+                  >
+                    <ImageIcon size={14} />
+                    <span>Device</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowAvatarSourcePicker(false);
+                      setShowAvatarCamera(true);
+                    }}
+                    className="py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer border"
+                    style={{
+                      backgroundColor: "var(--surface-card)",
+                      borderColor: "var(--border)",
+                      color: "var(--text-primary)",
+                    }}
+                  >
+                    <Camera size={14} />
+                    <span>Camera</span>
+                  </button>
+                </div>
+              )}
+
+            <div className="flex items-center gap-2.5 pt-1">
+              {modalAvatarPreview ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleModalCancelPreview}
+                    disabled={modalAvatarSaving}
+                    className="flex-1 py-2.5 min-h-[42px] rounded-xl text-xs font-semibold border cursor-pointer disabled:opacity-50"
+                    style={{
+                      backgroundColor: "var(--surface-elevated)",
+                      borderColor: "var(--border)",
+                      color: "var(--text-primary)",
+                    }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleModalSaveAvatar}
+                    disabled={modalAvatarSaving}
+                    className="cc-btn-accent flex-1 py-2.5 min-h-[42px] rounded-xl text-xs font-semibold cursor-pointer disabled:opacity-50"
+                  >
+                    {modalAvatarSaving ? "Saving..." : "Save"}
+                  </button>
+                </>
+              ) : profile.is_self || profile.id === user?.id ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setShowAvatarSourcePicker((v) => !v)}
+                    className="cc-btn-accent flex-1 py-2.5 min-h-[42px] rounded-xl text-xs font-semibold cursor-pointer"
+                  >
+                    Change Profile
+                  </button>
+                  <button
+                    type="button"
+                    onClick={closeAvatarModal}
+                    className="flex-1 py-2.5 min-h-[42px] rounded-xl text-xs font-semibold border cursor-pointer"
+                    style={{
+                      backgroundColor: "var(--surface-elevated)",
+                      borderColor: "var(--border)",
+                      color: "var(--text-primary)",
+                    }}
+                  >
+                    Done
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={closeAvatarModal}
+                  className="w-full py-2.5 min-h-[42px] rounded-xl text-xs font-semibold border cursor-pointer"
+                  style={{
+                    backgroundColor: "var(--surface-elevated)",
+                    borderColor: "var(--border)",
+                    color: "var(--text-primary)",
+                  }}
+                >
+                  Done
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <CameraCaptureModal
+        open={showAvatarCamera}
+        onClose={() => setShowAvatarCamera(false)}
+        onCapture={handleModalCameraCapture}
+      />
     </Layout>
   );
 }

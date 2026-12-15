@@ -28,6 +28,7 @@ export default function Avatar({
     md: "w-11 h-11 text-sm",
     lg: "w-16 h-16 text-lg",
     xl: "w-20 h-20 text-xl",
+    "2xl": "w-52 h-52 sm:w-60 sm:h-60 text-5xl",
   };
 
   let resolvedSrc = "";
