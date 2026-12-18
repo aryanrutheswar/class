@@ -256,20 +256,14 @@ export default function Layout({
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => {
-                if (window.innerWidth < 768) {
-                  setMobileMenuOpen((v) => !v);
-                } else {
-                  setSidebarOpen(true);
-                }
-              }}
-              className={`group ${sidebarOpen ? "md:hidden" : "flex"} w-9 h-9 rounded-full flex items-center justify-center border cursor-pointer shrink-0`}
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              className="group md:hidden w-9 h-9 rounded-full flex items-center justify-center border cursor-pointer shrink-0"
               style={{
                 backgroundColor: "var(--surface-elevated)",
                 borderColor: "var(--border)",
                 color: "var(--brand-teal)",
               }}
-              aria-label="Open navigation menu"
+              aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
               title="Menu"
             >
               <Menu01Icon size={18} isOpen={mobileMenuOpen} />
@@ -494,26 +488,27 @@ export default function Layout({
 
       {/* Main Workspace Grid */}
       <div className="flex-1 w-full flex min-w-0">
-        {/* Left Teal-Blue Sidebar */}
-        {sidebarOpen && (
+        {/* Left Teal-Blue Sidebar (Expanded or Compact Icon Rail) */}
         <aside
-          className="hidden md:flex md:w-20 lg:w-64 shrink-0 flex-col justify-between p-3 lg:p-4 gap-4"
+          className={`hidden md:flex shrink-0 flex-col justify-between gap-4 transition-all duration-200 ${
+            sidebarOpen ? "md:w-20 lg:w-64 p-3 lg:p-4" : "md:w-20 p-3"
+          }`}
           style={{ backgroundColor: "var(--brand-teal)" }}
         >
           <div className="space-y-3.5 sticky top-20">
-            <div className="flex justify-end">
+            <div className={`flex ${sidebarOpen ? "justify-end" : "justify-center"}`}>
               <button
                 type="button"
-                onClick={() => setSidebarOpen(false)}
+                onClick={() => setSidebarOpen((v) => !v)}
                 className="group w-8 h-8 rounded-full flex items-center justify-center bg-white/15 hover:bg-white/25 text-white cursor-pointer transition-colors"
-                aria-label="Collapse sidebar"
-                title="Collapse menu"
+                aria-label={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
+                title={sidebarOpen ? "Collapse menu" : "Expand menu"}
               >
                 <Menu01Icon size={16} />
               </button>
             </div>
             {/* Student Profile Card */}
-            {user && (
+            {user && sidebarOpen && (
               <div
                 className="hidden lg:block rounded-2xl p-3.5 shadow-sm border theme-transition"
                 style={{
@@ -603,9 +598,11 @@ export default function Layout({
                   >
                     <span className="flex items-center gap-2.5 min-w-0">
                       <Icon size={17} style={{ color: "var(--brand-teal)" }} className="shrink-0" />
-                      <span className="hidden lg:inline truncate">{item.label}</span>
+                      {sidebarOpen && (
+                        <span className="hidden lg:inline truncate">{item.label}</span>
+                      )}
                     </span>
-                    {item.badge > 0 && (
+                    {item.badge > 0 && sidebarOpen && (
                       <span className="hidden lg:flex min-w-[20px] h-5 px-1.5 rounded-full bg-rose-500 text-white text-[10px] font-bold items-center justify-center">
                         {item.badge > 99 ? "99+" : item.badge}
                       </span>
@@ -616,6 +613,7 @@ export default function Layout({
             </nav>
 
             {/* Bottom Community CTA Card */}
+            {sidebarOpen && (
             <div
               className="hidden lg:block rounded-2xl p-4 text-center space-y-2.5 shadow-sm theme-transition"
               style={{ backgroundColor: "var(--surface)" }}
@@ -641,9 +639,9 @@ export default function Layout({
                 <span>Join Communities →</span>
               </Link>
             </div>
+            )}
           </div>
         </aside>
-        )}
 
         {/* Center Main Content + Right Sidebar */}
         <div className="flex-1 min-w-0 flex flex-col">
