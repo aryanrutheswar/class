@@ -55,6 +55,7 @@ export default function Layout({
   const [unreadMsgCount, setUnreadMsgCount] = useState(0);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   const [myStats, setMyStats] = useState({
     posts_count: 0,
     followers_count: 0,
@@ -255,14 +256,21 @@ export default function Layout({
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => setMobileMenuOpen((v) => !v)}
-              className="group md:hidden w-9 h-9 rounded-full flex items-center justify-center border cursor-pointer"
+              onClick={() => {
+                if (window.innerWidth < 768) {
+                  setMobileMenuOpen((v) => !v);
+                } else {
+                  setSidebarOpen((v) => !v);
+                }
+              }}
+              className="group w-9 h-9 rounded-full flex items-center justify-center border cursor-pointer shrink-0"
               style={{
                 backgroundColor: "var(--surface-elevated)",
                 borderColor: "var(--border)",
                 color: "var(--brand-teal)",
               }}
-              aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
+              aria-label="Toggle navigation menu"
+              title="Menu"
             >
               <Menu01Icon size={18} isOpen={mobileMenuOpen} />
             </button>
@@ -487,6 +495,7 @@ export default function Layout({
       {/* Main Workspace Grid */}
       <div className="flex-1 w-full flex min-w-0">
         {/* Left Teal-Blue Sidebar */}
+        {sidebarOpen && (
         <aside
           className="hidden md:flex md:w-20 lg:w-64 shrink-0 flex-col justify-between p-3 lg:p-4 gap-4"
           style={{ backgroundColor: "var(--brand-teal)" }}
@@ -623,6 +632,7 @@ export default function Layout({
             </div>
           </div>
         </aside>
+        )}
 
         {/* Center Main Content + Right Sidebar */}
         <div className="flex-1 min-w-0 flex flex-col">
