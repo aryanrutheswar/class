@@ -11,7 +11,7 @@ from sqlalchemy import (
     UniqueConstraint,
 )
 from sqlalchemy.dialects.mysql import MEDIUMTEXT
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import deferred, relationship
 
 from app.database import Base
 
@@ -34,14 +34,18 @@ class User(Base):
     university = Column(String(120), nullable=False, default="")
     major = Column(String(120), nullable=False, default="")
     graduation_year = Column(Integer, nullable=True)
-    microsoft_oid = Column(String(64), unique=True, nullable=True, index=True)
-    microsoft_tid = Column(String(64), nullable=True, index=True)
-    roll_number = Column(String(40), unique=True, nullable=True, index=True)
-    department_id = Column(
-        Integer, ForeignKey("departments.id", ondelete="SET NULL"), nullable=True, index=True
+    microsoft_oid = deferred(Column(String(64), unique=True, nullable=True, index=True))
+    microsoft_tid = deferred(Column(String(64), nullable=True, index=True))
+    roll_number = deferred(Column(String(40), unique=True, nullable=True, index=True))
+    department_id = deferred(
+        Column(
+            Integer, ForeignKey("departments.id", ondelete="SET NULL"), nullable=True, index=True
+        )
     )
-    account_status = Column(String(20), nullable=False, default="active", index=True)
-    last_login_at = Column(DateTime, nullable=True)
+    account_status = deferred(
+        Column(String(20), nullable=False, default="active", server_default="active", index=True)
+    )
+    last_login_at = deferred(Column(DateTime, nullable=True))
     is_verified = Column(Boolean, nullable=False, default=False)
     verification_code = Column(String(12), nullable=True)
     created_at = Column(DateTime, nullable=False, default=utcnow)

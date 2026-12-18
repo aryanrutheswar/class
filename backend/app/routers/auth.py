@@ -1,7 +1,7 @@
 import re
 import secrets
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Response, status
-from sqlalchemy import or_
+from sqlalchemy import column as sa_column, inspect as sa_inspect, or_, table as sa_table
 from sqlalchemy.orm import Session, joinedload
 
 from app.config import get_settings
@@ -36,7 +36,26 @@ from app.security import (
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
+_schema_0003_cache: dict[int, bool] = {}
+
+
+def _has_0003_schema(db: Session) -> bool:
+    bind = db.get_bind()
+    key = id(bind)
+    if key not in _schema_0003_cache:
+        insp = sa_inspect(bind)
+        user_cols = {c["name"] for c in insp.get_columns("users")}
+        _schema_0003_cache[key] = (
+            "microsoft_oid" in user_cols
+            and "account_status" in user_cols
+            and insp.has_table("user_roles")
+        )
+    return _schema_0003_cache[key]
+
+
 def _get_user_role_names(db: Session, user_id: int) -> list[str]:
+    if not _has_0003_schema(db):
+        return ["STUDENT"]
     rows = (
         db.query(UserRole)
         .options(joinedload(UserRole.role))
@@ -48,7 +67,10 @@ def _get_user_role_names(db: Session, user_id: int) -> list[str]:
 
 
 def _build_user_me(user: User, prefs: UserPreference, db: Session | None = None) -> UserMe:
-    roles = _get_user_role_names(db, user.id) if db is not None else ["STUDENT"]
+    has_0003 = _has_0003_schema(db) if db is not None else False
+    roles = _get_user_role_names(db, user.id) if has_0003 else ["STUDENT"]
+    account_status = (getattr(user, "account_status", "active") or "active") if has_0003 else "active"
+    microsoft_linked = bool(getattr(user, "microsoft_oid", None)) if has_0003 else False
     return UserMe(
         id=user.id,
         username=user.username,
@@ -61,8 +83,8 @@ def _build_user_me(user: User, prefs: UserPreference, db: Session | None = None)
         avatar_url=user.avatar_url or "",
         website_url=user.website_url or "",
         is_verified=user.is_verified,
-        account_status=getattr(user, "account_status", "active") or "active",
-        microsoft_linked=bool(getattr(user, "microsoft_oid", None)),
+        account_status=account_status,
+        microsoft_linked=microsoft_linked,
         roles=roles,
         created_at=user.created_at,
         preferences=PreferencesResponse.model_validate(prefs),
@@ -112,6 +134,11 @@ def microsoft_callback(
     db: Session = Depends(get_db),
     cc_ms_auth_state: str | None = Cookie(default=None),
 ):
+    if not _has_0003_schema(db):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Database migration 0003_rbac_microsoft_audit must be applied before Microsoft sign-in.",
+        )
     settings = get_settings()
     state_data = verify_state_cookie(payload.state, cc_ms_auth_state, settings)
     tokens = exchange_code_for_tokens(payload.code, str(state_data["code_verifier"]), settings)
@@ -205,20 +232,60 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
             detail="This username is already taken",
         )
 
-    user = User(
-        username=payload.username,
-        email=email_norm,
-        password_hash=hash_password(payload.password),
-        full_name=payload.full_name.strip(),
-        university=payload.university.strip(),
-        major=payload.major.strip(),
-        graduation_year=payload.graduation_year,
-        bio="",
-        is_verified=True,
-        verification_code=None,
-    )
-    db.add(user)
-    db.flush()
+    if _has_0003_schema(db):
+        user = User(
+            username=payload.username,
+            email=email_norm,
+            password_hash=hash_password(payload.password),
+            full_name=payload.full_name.strip(),
+            university=payload.university.strip(),
+            major=payload.major.strip(),
+            graduation_year=payload.graduation_year,
+            bio="",
+            is_verified=True,
+            verification_code=None,
+        )
+        db.add(user)
+        db.flush()
+    else:
+        now_ts = utcnow()
+        legacy_users = sa_table(
+            "users",
+            sa_column("username"),
+            sa_column("email"),
+            sa_column("password_hash"),
+            sa_column("full_name"),
+            sa_column("bio"),
+            sa_column("avatar_url"),
+            sa_column("website_url"),
+            sa_column("university"),
+            sa_column("major"),
+            sa_column("graduation_year"),
+            sa_column("is_verified"),
+            sa_column("verification_code"),
+            sa_column("created_at"),
+            sa_column("updated_at"),
+        )
+        db.execute(
+            legacy_users.insert().values(
+                username=payload.username,
+                email=email_norm,
+                password_hash=hash_password(payload.password),
+                full_name=payload.full_name.strip(),
+                bio="",
+                avatar_url="",
+                website_url="",
+                university=payload.university.strip(),
+                major=payload.major.strip(),
+                graduation_year=payload.graduation_year,
+                is_verified=True,
+                verification_code=None,
+                created_at=now_ts,
+                updated_at=now_ts,
+            )
+        )
+        db.flush()
+        user = db.query(User).filter(User.email == email_norm).first()
 
     prefs = UserPreference(
         user_id=user.id,
@@ -298,13 +365,13 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
             detail="Invalid email/username or password",
         )
 
-    if getattr(user, "account_status", "active") == "suspended":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Your account has been suspended. Contact a university administrator.",
-        )
-
-    user.last_login_at = utcnow()
+    if _has_0003_schema(db):
+        if getattr(user, "account_status", "active") == "suspended":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Your account has been suspended. Contact a university administrator.",
+            )
+        user.last_login_at = utcnow()
     if not user.is_verified:
         user.is_verified = True
         user.verification_code = None
