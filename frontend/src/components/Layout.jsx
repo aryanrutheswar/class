@@ -234,7 +234,7 @@ export default function Layout({
         } sticky top-0 z-40 bg-white border-b pt-[env(safe-area-inset-top)] shadow-xs`}
         style={{ borderColor: "var(--border)" }}
       >
-        <div className="max-w-[1440px] mx-auto px-3 sm:px-5 h-14 md:h-16 flex items-center justify-between gap-3">
+        <div className="w-full px-3 sm:px-5 h-14 md:h-16 flex items-center justify-between gap-3">
           {/* Brand */}
           <Link to="/" className="flex items-center gap-2.5 shrink-0">
             <ApolloLogo className="h-8 md:h-9 w-auto border-0 px-0 py-0 rounded-lg" />
@@ -392,7 +392,7 @@ export default function Layout({
       </header>
 
       {/* Main Workspace Grid */}
-      <div className="flex-1 max-w-[1440px] w-full mx-auto flex min-w-0">
+      <div className="flex-1 w-full flex min-w-0">
         {/* Left Teal-Blue Sidebar */}
         <aside
           className="hidden md:flex md:w-20 lg:w-64 shrink-0 flex-col justify-between p-3 lg:p-4 gap-4"
