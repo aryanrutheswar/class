@@ -209,9 +209,9 @@ export default function Layout({
     { to: "/messages", label: "Messages", icon: MessageCircle, badge: unreadMsgCount },
     { to: "/notifications", label: "Notifications", icon: Bell, badge: unreadCount },
     { to: "/bookmarks", label: "Bookmarks", icon: Bookmark },
-    { to: "/explore?tab=communities", label: "Communities", icon: Users },
-    { to: user ? `/profile/${user.username}` : "/", label: "Achievements", icon: Award },
-    { to: user ? `/profile/${user.username}` : "/", label: "Profile", icon: User },
+    { to: "/explore?tab=communities", label: "Communities", icon: Users, exactFull: true },
+    { to: user ? `/profile/${user.username}?tab=achievements` : "/", label: "Achievements", icon: Award, exactFull: true },
+    { to: user ? `/profile/${user.username}` : "/", label: "Profile", icon: User, exactFull: true },
     { to: "/settings", label: "Settings", icon: Settings },
     ...(hasAdminAccess ? [{ to: "/admin", label: "Admin Panel", icon: ShieldCheck }] : []),
   ];
@@ -470,21 +470,36 @@ export default function Layout({
             >
               {sideNavItems.map((item) => {
                 const Icon = item.icon;
+                const currentFull = `${location.pathname}${location.search}`;
                 return (
                   <NavLink
                     key={item.label}
                     to={item.to}
                     end={item.end}
-                    className={({ isActive }) =>
-                      `relative flex items-center justify-center lg:justify-between px-2.5 lg:px-3 py-2.5 rounded-xl text-xs lg:text-sm font-semibold transition-all ${
-                        isActive ? "shadow-xs" : "hover:opacity-90"
-                      }`
-                    }
-                    style={({ isActive }) => ({
-                      backgroundColor: isActive ? "var(--accent-soft)" : "transparent",
-                      color: isActive ? "var(--text-primary)" : "var(--text-secondary)",
-                      borderLeft: isActive ? "3px solid var(--accent-color)" : "3px solid transparent",
-                    })}
+                    className={({ isActive }) => {
+                      const active = item.exactFull
+                        ? currentFull === item.to
+                        : item.to === "/explore"
+                          ? location.pathname === "/explore" && !location.search
+                          : isActive;
+                      return `relative flex items-center justify-center lg:justify-between px-2.5 lg:px-3 py-2.5 rounded-xl text-xs lg:text-sm font-semibold transition-all ${
+                        active ? "shadow-xs" : "hover:opacity-90"
+                      }`;
+                    }}
+                    style={({ isActive }) => {
+                      const active = item.exactFull
+                        ? currentFull === item.to
+                        : item.to === "/explore"
+                          ? location.pathname === "/explore" && !location.search
+                          : isActive;
+                      return {
+                        backgroundColor: active ? "var(--accent-soft)" : "transparent",
+                        color: active ? "var(--text-primary)" : "var(--text-secondary)",
+                        borderLeft: active
+                          ? "3px solid var(--accent-color)"
+                          : "3px solid transparent",
+                      };
+                    }}
                   >
                     <span className="flex items-center gap-2.5 min-w-0">
                       <Icon size={17} style={{ color: "var(--brand-teal)" }} className="shrink-0" />
