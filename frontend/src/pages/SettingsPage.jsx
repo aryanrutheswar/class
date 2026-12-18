@@ -2,8 +2,6 @@ import React, { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   Ban,
-  Bookmark,
-  ChevronDown,
   ChevronRight,
   Settings as SettingsIcon,
   Shield,
@@ -11,7 +9,6 @@ import {
 } from "lucide-react";
 import Avatar from "../components/Avatar";
 import Layout from "../components/Layout";
-import PostCard from "../components/PostCard";
 import SaveIcon from "../components/SaveIcon";
 import { useAuth } from "../context/AuthContext";
 import { apiFetch } from "../utils/api";
@@ -20,31 +17,12 @@ export default function SettingsPage() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [blockedUsers, setBlockedUsers] = useState([]);
-  const [showSaved, setShowSaved] = useState(false);
-  const [savedPosts, setSavedPosts] = useState([]);
-  const [savedLoading, setSavedLoading] = useState(false);
 
   useEffect(() => {
     apiFetch("/api/users/blocked")
       .then((list) => setBlockedUsers(Array.isArray(list) ? list : []))
       .catch(() => {});
   }, []);
-
-  const handleToggleSaved = async () => {
-    const next = !showSaved;
-    setShowSaved(next);
-    if (next) {
-      setSavedLoading(true);
-      try {
-        const list = await apiFetch("/api/posts?tab=bookmarks");
-        setSavedPosts(Array.isArray(list) ? list : []);
-      } catch {
-        setSavedPosts([]);
-      } finally {
-        setSavedLoading(false);
-      }
-    }
-  };
 
   const handleUnblock = async (targetId) => {
     const res = await apiFetch(`/api/users/${targetId}/block`, {
@@ -127,10 +105,9 @@ export default function SettingsPage() {
             <ChevronRight size={17} style={{ color: "var(--text-muted)" }} />
           </Link>
 
-          <button
-            type="button"
-            onClick={handleToggleSaved}
-            className="group w-full p-4 min-h-[56px] flex items-center justify-between gap-3 text-left cursor-pointer transition-colors"
+          <Link
+            to="/bookmarks"
+            className="group w-full p-4 min-h-[56px] flex items-center justify-between gap-3 text-left transition-colors"
             style={{ borderColor: "var(--border)" }}
           >
             <div className="flex items-center gap-3 min-w-0">
@@ -144,18 +121,14 @@ export default function SettingsPage() {
                 <SaveIcon size={17} />
               </div>
               <div className="min-w-0">
-                <div className="text-sm font-semibold">Save</div>
+                <div className="text-sm font-semibold">Saved</div>
                 <div className="text-xs truncate" style={{ color: "var(--text-secondary)" }}>
                   View all posts you saved to your account
                 </div>
               </div>
             </div>
-            {showSaved ? (
-              <ChevronDown size={17} style={{ color: "var(--text-muted)" }} />
-            ) : (
-              <ChevronRight size={17} style={{ color: "var(--text-muted)" }} />
-            )}
-          </button>
+            <ChevronRight size={17} style={{ color: "var(--text-muted)" }} />
+          </Link>
 
           <div
             className="p-4 min-h-[56px] flex items-center justify-between gap-3"
@@ -180,45 +153,6 @@ export default function SettingsPage() {
             </div>
           </div>
         </div>
-
-        {showSaved && (
-          <div className="cc-card p-4 rounded-2xl space-y-3.5">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-sm font-semibold">
-                <SaveIcon size={16} style={{ color: "var(--brand-teal)" }} />
-                <span>Saved Posts ({savedPosts.length})</span>
-              </div>
-            </div>
-            {savedLoading ? (
-              <p className="text-xs py-4 text-center" style={{ color: "var(--text-secondary)" }}>
-                Loading saved posts...
-              </p>
-            ) : savedPosts.length === 0 ? (
-              <p className="text-xs py-4 text-center" style={{ color: "var(--text-secondary)" }}>
-                No saved posts yet. Click Save on any post to view it here later.
-              </p>
-            ) : (
-              <div className="space-y-3.5">
-                {savedPosts.map((post) => (
-                  <PostCard
-                    key={post.id}
-                    post={post}
-                    onUpdated={(updated) =>
-                      setSavedPosts((prev) =>
-                        updated.bookmarked_by_me
-                          ? prev.map((p) => (p.id === updated.id ? updated : p))
-                          : prev.filter((p) => p.id !== updated.id)
-                      )
-                    }
-                    onDeleted={(id) =>
-                      setSavedPosts((prev) => prev.filter((p) => p.id !== id))
-                    }
-                  />
-                ))}
-              </div>
-            )}
-          </div>
-        )}
 
         {/* Blocked Accounts */}
         <div className="cc-card p-4 rounded-2xl space-y-3">
