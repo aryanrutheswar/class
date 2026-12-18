@@ -55,7 +55,25 @@ export default function Layout({
   const [unreadMsgCount, setUnreadMsgCount] = useState(0);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(() => {
+    try {
+      return localStorage.getItem("cc_sidebar_open") === "true";
+    } catch {
+      return false;
+    }
+  });
+
+  const toggleDesktopSidebar = () => {
+    setSidebarOpen((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("cc_sidebar_open", next ? "true" : "false");
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
   const [myStats, setMyStats] = useState({
     posts_count: 0,
     followers_count: 0,
@@ -499,7 +517,7 @@ export default function Layout({
             <div className={`flex ${sidebarOpen ? "justify-end" : "justify-center"}`}>
               <button
                 type="button"
-                onClick={() => setSidebarOpen((v) => !v)}
+                onClick={toggleDesktopSidebar}
                 className="group w-8 h-8 rounded-full flex items-center justify-center bg-white/15 hover:bg-white/25 text-white cursor-pointer transition-colors"
                 aria-label={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
                 title={sidebarOpen ? "Collapse menu" : "Expand menu"}
