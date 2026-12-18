@@ -260,16 +260,16 @@ export default function Layout({
                 if (window.innerWidth < 768) {
                   setMobileMenuOpen((v) => !v);
                 } else {
-                  setSidebarOpen((v) => !v);
+                  setSidebarOpen(true);
                 }
               }}
-              className="group w-9 h-9 rounded-full flex items-center justify-center border cursor-pointer shrink-0"
+              className={`group ${sidebarOpen ? "md:hidden" : "flex"} w-9 h-9 rounded-full flex items-center justify-center border cursor-pointer shrink-0`}
               style={{
                 backgroundColor: "var(--surface-elevated)",
                 borderColor: "var(--border)",
                 color: "var(--brand-teal)",
               }}
-              aria-label="Toggle navigation menu"
+              aria-label="Open navigation menu"
               title="Menu"
             >
               <Menu01Icon size={18} isOpen={mobileMenuOpen} />
@@ -501,6 +501,17 @@ export default function Layout({
           style={{ backgroundColor: "var(--brand-teal)" }}
         >
           <div className="space-y-3.5 sticky top-20">
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(false)}
+                className="group w-8 h-8 rounded-full flex items-center justify-center bg-white/15 hover:bg-white/25 text-white cursor-pointer transition-colors"
+                aria-label="Collapse sidebar"
+                title="Collapse menu"
+              >
+                <Menu01Icon size={16} />
+              </button>
+            </div>
             {/* Student Profile Card */}
             {user && (
               <div
