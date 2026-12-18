@@ -200,6 +200,7 @@ export default function Layout({
     { to: "/messages", label: "Messages", icon: MessageCircle, badge: unreadMsgCount },
     { to: "/notifications", label: "Notifications", icon: Bell, badge: unreadCount },
     { to: "/bookmarks", label: "Bookmarks", icon: Bookmark },
+    { to: user ? `/profile/${user.username}` : "/", label: "Profile", icon: User },
   ];
 
   const sideNavItems = [
@@ -210,6 +211,7 @@ export default function Layout({
     { to: "/bookmarks", label: "Bookmarks", icon: Bookmark },
     { to: "/explore?tab=communities", label: "Communities", icon: Users },
     { to: user ? `/profile/${user.username}` : "/", label: "Achievements", icon: Award },
+    { to: user ? `/profile/${user.username}` : "/", label: "Profile", icon: User },
     { to: "/settings", label: "Settings", icon: Settings },
     ...(hasAdminAccess ? [{ to: "/admin", label: "Admin Panel", icon: ShieldCheck }] : []),
   ];
