@@ -1,11 +1,17 @@
 import React from "react";
-import { Check, Moon } from "lucide-react";
+import { Check, Moon, Sun } from "lucide-react";
 
 const OPTIONS = [
   {
+    id: "light",
+    label: "Default",
+    description: "Apollo light teal & aqua theme",
+    icon: Sun,
+  },
+  {
     id: "dark",
     label: "Dark",
-    description: "Dark mode appearance",
+    description: "Deep dark slate & teal theme",
     icon: Moon,
   },
 ];

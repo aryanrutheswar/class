@@ -31,7 +31,9 @@ export default function AppearanceSettingsPage() {
   } = useTheme();
 
   const [accentColor, setAccentColor] = useState(preferences.accent_color);
-  const [themeMode, setThemeMode] = useState("dark");
+  const [themeMode, setThemeMode] = useState(
+    preferences.theme_mode === "dark" ? "dark" : "light"
+  );
   const [saving, setSaving] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [feedback, setFeedback] = useState("");
@@ -39,8 +41,29 @@ export default function AppearanceSettingsPage() {
 
   useEffect(() => {
     setAccentColor(preferences.accent_color);
-    setThemeMode("dark");
-  }, [preferences.accent_color]);
+    setThemeMode(preferences.theme_mode === "dark" ? "dark" : "light");
+  }, [preferences.accent_color, preferences.theme_mode]);
+
+  const handleSelectMode = async (nextMode) => {
+    const normalized = nextMode === "dark" ? "dark" : "light";
+    setThemeMode(normalized);
+    setFeedback("");
+    setError("");
+    try {
+      const saved = await savePreferences({
+        accent_color: normalizeHex(accentColor),
+        theme_mode: normalized,
+      });
+      markOnboardingDoneInUser(saved);
+      setFeedback(
+        normalized === "dark"
+          ? "Dark theme applied across ClassConnect."
+          : "Default theme applied across ClassConnect."
+      );
+    } catch (err) {
+      setError(err.message || "Could not apply theme.");
+    }
+  };
 
   useEffect(() => {
     setLivePreview({ accent_color: accentColor, theme_mode: themeMode });
@@ -81,7 +104,7 @@ export default function AppearanceSettingsPage() {
       setAccentColor(DEFAULT_PREFERENCES.accent_color);
       setThemeMode(DEFAULT_PREFERENCES.theme_mode);
       markOnboardingDoneInUser(saved);
-      setFeedback("Restored default appearance (#10B981 Emerald Green, Dark mode).");
+      setFeedback("Restored Default Apollo theme.");
     } catch (err) {
       setError(err.message || "Could not restore defaults.");
     } finally {
@@ -126,7 +149,7 @@ export default function AppearanceSettingsPage() {
                   Appearance Settings
                 </h1>
                 <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-                  Dark mode appearance
+                  Switch between Default and Dark theme across the entire app
                 </p>
               </div>
             </div>
@@ -188,15 +211,15 @@ export default function AppearanceSettingsPage() {
           <div className="lg:col-span-7 space-y-3.5 md:space-y-6">
             <section className="cc-card p-5 space-y-4">
               <div>
-                <h2 className="font-display font-bold text-base">Appearance Mode</h2>
+                <h2 className="font-display font-bold text-base">Theme</h2>
                 <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-                  Dark mode only
+                  Choose Default or Dark theme — applies immediately to the whole web app
                 </p>
               </div>
               <AppearanceSelector
                 value={themeMode}
                 accentColor={accentColor}
-                onChange={() => setThemeMode("dark")}
+                onChange={handleSelectMode}
               />
             </section>
           </div>

@@ -231,8 +231,8 @@ export default function Layout({
       <header
         className={`${
           hideMobileChrome || !isFeedPage ? "hidden md:block" : "block"
-        } sticky top-0 z-40 bg-white border-b pt-[env(safe-area-inset-top)] shadow-xs`}
-        style={{ borderColor: "var(--border)" }}
+        } sticky top-0 z-40 border-b pt-[env(safe-area-inset-top)] shadow-xs theme-transition`}
+        style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}
       >
         <div className="w-full px-3 sm:px-5 h-14 md:h-16 flex items-center justify-between gap-3">
           {/* Brand */}
@@ -258,12 +258,12 @@ export default function Layout({
                   end={item.end}
                   className={({ isActive }) =>
                     `relative flex items-center gap-2 px-3.5 py-2 rounded-full text-sm font-semibold transition-all ${
-                      isActive ? "shadow-xs" : "hover:bg-[#F4FAFB]"
+                      isActive ? "shadow-xs" : "hover:opacity-90"
                     }`
                   }
                   style={({ isActive }) => ({
                     backgroundColor: isActive ? "var(--accent-soft)" : "transparent",
-                    color: isActive ? "#263238" : "#455A64",
+                    color: isActive ? "var(--text-primary)" : "var(--text-secondary)",
                     border: isActive
                       ? "1px solid var(--accent-border)"
                       : "1px solid transparent",
@@ -291,8 +291,12 @@ export default function Layout({
             <div className="flex md:hidden items-center gap-2">
               <Link
                 to="/notifications"
-                className="relative w-9 h-9 rounded-full flex items-center justify-center border bg-[#F4FAFB]"
-                style={{ borderColor: "var(--border)", color: "var(--brand-teal)" }}
+                className="relative w-9 h-9 rounded-full flex items-center justify-center border"
+                style={{
+                  backgroundColor: "var(--surface-elevated)",
+                  borderColor: "var(--border)",
+                  color: "var(--brand-teal)",
+                }}
                 aria-label="Notifications"
               >
                 <Bell size={17} />
@@ -331,8 +335,11 @@ export default function Layout({
                 <button
                   type="button"
                   onClick={() => setProfileMenuOpen((v) => !v)}
-                  className="flex items-center gap-1.5 p-1 pr-2 rounded-full border bg-[#F4FAFB] hover:bg-[#E1F0F2] transition-colors cursor-pointer"
-                  style={{ borderColor: "var(--border)" }}
+                  className="flex items-center gap-1.5 p-1 pr-2 rounded-full border transition-colors cursor-pointer"
+                  style={{
+                    backgroundColor: "var(--surface-elevated)",
+                    borderColor: "var(--border)",
+                  }}
                   aria-label="Account menu"
                 >
                   <Avatar name={user.full_name} src={user.avatar_url} size="sm" highlight />
@@ -340,8 +347,11 @@ export default function Layout({
                 </button>
                 {profileMenuOpen && (
                   <div
-                    className="absolute right-0 mt-2 w-52 bg-white rounded-2xl border shadow-xl py-1.5 z-50"
-                    style={{ borderColor: "var(--border)" }}
+                    className="absolute right-0 mt-2 w-52 rounded-2xl border shadow-xl py-1.5 z-50"
+                    style={{
+                      backgroundColor: "var(--surface)",
+                      borderColor: "var(--border)",
+                    }}
                   >
                     <div className="px-3.5 py-2 border-b" style={{ borderColor: "var(--border-subtle)" }}>
                       <div className="text-xs font-bold truncate">{user.full_name}</div>
@@ -401,7 +411,13 @@ export default function Layout({
           <div className="space-y-3.5 sticky top-20">
             {/* Student Profile Card */}
             {user && (
-              <div className="hidden lg:block bg-white rounded-2xl p-3.5 shadow-sm border border-white/60">
+              <div
+                className="hidden lg:block rounded-2xl p-3.5 shadow-sm border theme-transition"
+                style={{
+                  backgroundColor: "var(--surface)",
+                  borderColor: "var(--border)",
+                }}
+              >
                 <div className="flex items-center gap-3">
                   <div className="relative shrink-0">
                     <Avatar name={user.full_name} src={user.avatar_url} size="md" highlight />
@@ -445,8 +461,11 @@ export default function Layout({
               </div>
             )}
 
-            {/* White Inner Navigation Card */}
-            <nav className="bg-white rounded-2xl p-1.5 lg:p-2 shadow-sm space-y-0.5">
+            {/* Inner Navigation Card */}
+            <nav
+              className="rounded-2xl p-1.5 lg:p-2 shadow-sm space-y-0.5 theme-transition"
+              style={{ backgroundColor: "var(--surface)" }}
+            >
               {sideNavItems.map((item) => {
                 const Icon = item.icon;
                 return (
@@ -456,12 +475,12 @@ export default function Layout({
                     end={item.end}
                     className={({ isActive }) =>
                       `relative flex items-center justify-center lg:justify-between px-2.5 lg:px-3 py-2.5 rounded-xl text-xs lg:text-sm font-semibold transition-all ${
-                        isActive ? "shadow-xs" : "hover:bg-[#F4FAFB]"
+                        isActive ? "shadow-xs" : "hover:opacity-90"
                       }`
                     }
                     style={({ isActive }) => ({
                       backgroundColor: isActive ? "var(--accent-soft)" : "transparent",
-                      color: isActive ? "#263238" : "#455A64",
+                      color: isActive ? "var(--text-primary)" : "var(--text-secondary)",
                       borderLeft: isActive ? "3px solid var(--accent-color)" : "3px solid transparent",
                     })}
                   >
@@ -480,7 +499,10 @@ export default function Layout({
             </nav>
 
             {/* Bottom Community CTA Card */}
-            <div className="hidden lg:block bg-[#F4FAFB] rounded-2xl p-4 text-center space-y-2.5 shadow-sm">
+            <div
+              className="hidden lg:block rounded-2xl p-4 text-center space-y-2.5 shadow-sm theme-transition"
+              style={{ backgroundColor: "var(--surface)" }}
+            >
               <div
                 className="w-10 h-10 rounded-xl mx-auto flex items-center justify-center"
                 style={{ backgroundColor: "rgba(18, 126, 162, 0.12)", color: "var(--brand-teal)" }}
@@ -521,8 +543,11 @@ export default function Layout({
       {/* Mobile Bottom Navigation */}
       {!hideMobileChrome && (
         <nav
-          className="md:hidden fixed bottom-0 inset-x-0 z-50 bg-white/95 backdrop-blur-md border-t grid grid-cols-5 items-center h-16 px-1 pb-[env(safe-area-inset-bottom)]"
-          style={{ borderColor: "var(--border)" }}
+          className="md:hidden fixed bottom-0 inset-x-0 z-50 backdrop-blur-md border-t grid grid-cols-5 items-center h-16 px-1 pb-[env(safe-area-inset-bottom)] theme-transition"
+          style={{
+            backgroundColor: "var(--surface)",
+            borderColor: "var(--border)",
+          }}
           aria-label="Mobile navigation"
         >
           {mobileNavItems.map((item) => {
@@ -539,7 +564,7 @@ export default function Layout({
                     className="relative flex flex-col items-center justify-center px-3 py-1 rounded-xl transition-all"
                     style={{
                       backgroundColor: isActive ? "var(--accent-soft)" : "transparent",
-                      color: isActive ? "#263238" : "var(--text-secondary)",
+                      color: isActive ? "var(--text-primary)" : "var(--text-secondary)",
                     }}
                   >
                     <Icon
