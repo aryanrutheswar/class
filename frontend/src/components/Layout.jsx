@@ -10,13 +10,16 @@ import {
   Home,
   LogOut,
   MessageCircle,
+  Moon,
   Plus,
   Settings,
   ShieldCheck,
+  Sun,
   User,
   Users,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import { useTheme } from "../context/ThemeContext";
 import { apiFetch, getStoredToken } from "../utils/api";
 import {
   notifyDeviceNewMessage,
@@ -34,7 +37,16 @@ export default function Layout({
   hideMobileChrome = false,
 }) {
   const { user, logout } = useAuth();
+  const { preferences, resolvedTheme, savePreferences } = useTheme();
   const navigate = useNavigate();
+
+  const toggleDarkMode = () => {
+    const nextMode = resolvedTheme === "dark" ? "light" : "dark";
+    savePreferences({
+      accent_color: preferences.accent_color,
+      theme_mode: nextMode,
+    });
+  };
   const location = useLocation();
   const isFeedPage = location.pathname === "/";
   const [unreadCount, setUnreadCount] = useState(0);
@@ -288,6 +300,23 @@ export default function Layout({
             <div className="hidden md:block w-56 xl:w-64">
               <StudentSearchBar />
             </div>
+
+            <button
+              type="button"
+              onClick={toggleDarkMode}
+              title={resolvedTheme === "dark" ? "Switch to Default theme" : "Switch to Dark mode"}
+              aria-label={resolvedTheme === "dark" ? "Switch to Default theme" : "Switch to Dark mode"}
+              className="w-9 h-9 rounded-full flex items-center justify-center border cursor-pointer transition-transform hover:scale-105 shrink-0"
+              style={{
+                backgroundColor:
+                  resolvedTheme === "dark" ? "var(--accent-soft)" : "var(--surface-elevated)",
+                borderColor:
+                  resolvedTheme === "dark" ? "var(--accent-border)" : "var(--border)",
+                color: resolvedTheme === "dark" ? "var(--accent-color)" : "var(--brand-teal)",
+              }}
+            >
+              {resolvedTheme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
+            </button>
 
             {/* Mobile Header Quick Actions */}
             <div className="flex md:hidden items-center gap-2">
