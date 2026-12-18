@@ -605,3 +605,41 @@ MIT License, Copyright (c) OnlyCodeChannel (Amine Saradouni)
 .cc-menu01-open .cc-menu01-line3 {
   transform: translateY(-7px) rotate(-45deg);
 }
+
+/* Animated BookmarkCheck Icon */
+.cc-bookmark-group {
+  transform-origin: 50% 0%;
+}
+
+.group:hover .cc-bookmark-group,
+.cc-bookmark-check:hover .cc-bookmark-group {
+  animation: ccBookmarkBounce 0.5s ease-in-out;
+}
+
+.cc-bookmark-tick {
+  stroke-dasharray: 12;
+  stroke-dashoffset: 0;
+}
+
+.group:hover .cc-bookmark-tick,
+.cc-bookmark-check:hover .cc-bookmark-tick {
+  animation: ccBookmarkDraw 0.45s ease-in-out 0.1s;
+}
+
+@keyframes ccBookmarkBounce {
+  0% { transform: scaleY(1); }
+  35% { transform: scaleY(0.82); }
+  75% { transform: scaleY(1.03); }
+  100% { transform: scaleY(1); }
+}
+
+@keyframes ccBookmarkDraw {
+  0% {
+    stroke-dashoffset: 12;
+    opacity: 0;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
