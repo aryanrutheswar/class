@@ -100,6 +100,22 @@ export default function App() {
               }
             />
             <Route
+              path="/saved"
+              element={
+                <ProtectedRoute>
+                  <BookmarksPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/settings/saved"
+              element={
+                <ProtectedRoute>
+                  <BookmarksPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
               path="/messages"
               element={
                 <ProtectedRoute>

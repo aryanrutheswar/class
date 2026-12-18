@@ -106,7 +106,7 @@ export default function SettingsPage() {
           </Link>
 
           <Link
-            to="/bookmarks"
+            to="/saved"
             className="group w-full p-4 min-h-[56px] flex items-center justify-between gap-3 text-left transition-colors"
             style={{ borderColor: "var(--border)" }}
           >
