@@ -518,27 +518,6 @@ export default function Layout({
         </div>
       </div>
 
-      {/* Deep Teal Footer (Desktop) */}
-      <footer
-        className="hidden md:block text-white py-3.5 px-6"
-        style={{ backgroundColor: "var(--brand-teal-deep)" }}
-      >
-        <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-4 text-xs">
-          <div className="flex items-center gap-2.5 font-display font-bold text-sm">
-            <ApolloLogo className="h-7 w-auto rounded-md border-0 px-1 py-0.5" />
-            <span>ClassConnect</span>
-          </div>
-          <div className="flex flex-wrap items-center gap-5 text-white/90 font-medium">
-            <span>The Apollo University Campus Network</span>
-            <span>•</span>
-            <span>Verified Student &amp; Faculty Community</span>
-          </div>
-          <div className="text-white/80">
-            Apollo ClassConnect © {new Date().getFullYear()}
-          </div>
-        </div>
-      </footer>
-
       {/* Mobile Bottom Navigation */}
       {!hideMobileChrome && (
         <nav
