@@ -3,7 +3,6 @@ import { Link, useNavigate } from "react-router-dom";
 import {
   Ban,
   ChevronRight,
-  Palette,
   Settings as SettingsIcon,
   Shield,
   User,
@@ -11,12 +10,10 @@ import {
 import Avatar from "../components/Avatar";
 import Layout from "../components/Layout";
 import { useAuth } from "../context/AuthContext";
-import { useTheme } from "../context/ThemeContext";
 import { apiFetch } from "../utils/api";
 
 export default function SettingsPage() {
   const { user, logout } = useAuth();
-  const { preferences } = useTheme();
   const navigate = useNavigate();
   const [blockedUsers, setBlockedUsers] = useState([]);
 
@@ -56,7 +53,7 @@ export default function SettingsPage() {
           <div>
             <h1 className="font-display font-bold text-lg md:text-xl">Settings</h1>
             <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-              Manage your Apollo University account, appearance, and privacy
+              Manage your Apollo University account and privacy
             </p>
           </div>
         </div>
@@ -101,31 +98,6 @@ export default function SettingsPage() {
                 <div className="text-sm font-semibold">Account Settings</div>
                 <div className="text-xs truncate" style={{ color: "var(--text-secondary)" }}>
                   Edit name, bio, major, university, and graduation year
-                </div>
-              </div>
-            </div>
-            <ChevronRight size={17} style={{ color: "var(--text-muted)" }} />
-          </Link>
-
-          <Link
-            to="/settings/appearance"
-            className="p-4 min-h-[56px] flex items-center justify-between gap-3 transition-colors"
-            style={{ borderColor: "var(--border)" }}
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <div
-                className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
-                style={{
-                  backgroundColor: "var(--accent-soft)",
-                  color: "var(--accent-ink)",
-                }}
-              >
-                <Palette size={17} />
-              </div>
-              <div className="min-w-0">
-                <div className="text-sm font-semibold">Appearance</div>
-                <div className="text-xs truncate" style={{ color: "var(--text-secondary)" }}>
-                  Accent {preferences.accent_color} • Mode {preferences.theme_mode}
                 </div>
               </div>
             </div>
