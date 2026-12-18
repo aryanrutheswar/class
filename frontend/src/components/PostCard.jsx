@@ -145,18 +145,25 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
             <button
               type="button"
               onClick={handleToggleBookmark}
-              className="p-1.5 rounded-lg cursor-pointer"
+              className="px-2.5 py-1 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer border"
               style={{
+                backgroundColor: post.bookmarked_by_me
+                  ? "var(--accent-soft)"
+                  : "var(--surface-elevated)",
                 color: post.bookmarked_by_me
                   ? "var(--accent-ink)"
-                  : "var(--text-muted)",
+                  : "var(--text-secondary)",
+                borderColor: post.bookmarked_by_me
+                  ? "var(--accent-border)"
+                  : "var(--border)",
               }}
-              aria-label="Bookmark post"
+              aria-label={post.bookmarked_by_me ? "Saved post" : "Save post"}
             >
               <Bookmark
-                size={16}
+                size={13}
                 fill={post.bookmarked_by_me ? "currentColor" : "none"}
               />
+              <span>{post.bookmarked_by_me ? "Saved" : "Save"}</span>
             </button>
           </div>
         </div>
