@@ -31,7 +31,7 @@ export default function AppearanceSettingsPage() {
   } = useTheme();
 
   const [accentColor, setAccentColor] = useState(preferences.accent_color);
-  const [themeMode, setThemeMode] = useState(preferences.theme_mode);
+  const [themeMode, setThemeMode] = useState("dark");
   const [saving, setSaving] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [feedback, setFeedback] = useState("");
@@ -39,8 +39,8 @@ export default function AppearanceSettingsPage() {
 
   useEffect(() => {
     setAccentColor(preferences.accent_color);
-    setThemeMode(preferences.theme_mode);
-  }, [preferences.accent_color, preferences.theme_mode]);
+    setThemeMode("dark");
+  }, [preferences.accent_color]);
 
   useEffect(() => {
     setLivePreview({ accent_color: accentColor, theme_mode: themeMode });
@@ -126,7 +126,7 @@ export default function AppearanceSettingsPage() {
                   Appearance Settings
                 </h1>
                 <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-                  Customize your accent colour and Dark / Light / System mode
+                  Dark mode appearance
                 </p>
               </div>
             </div>
@@ -186,31 +186,17 @@ export default function AppearanceSettingsPage() {
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-6 items-start">
           <div className="lg:col-span-7 space-y-3.5 md:space-y-6">
-            <section className="cc-card p-4 md:p-5 rounded-2xl space-y-4">
-              <div>
-                <h2 className="font-display font-bold text-base">Accent Colour</h2>
-                <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-                  Select a preset or pick a custom HEX colour
-                </p>
-              </div>
-              <AccentColorPicker
-                value={accentColor}
-                onChange={setAccentColor}
-                animateEntrance={false}
-              />
-            </section>
-
             <section className="cc-card p-5 space-y-4">
               <div>
                 <h2 className="font-display font-bold text-base">Appearance Mode</h2>
                 <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-                  Choose Dark, Light, or follow your OS theme automatically
+                  Dark mode only
                 </p>
               </div>
               <AppearanceSelector
                 value={themeMode}
                 accentColor={accentColor}
-                onChange={setThemeMode}
+                onChange={() => setThemeMode("dark")}
               />
             </section>
           </div>

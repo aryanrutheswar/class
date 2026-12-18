@@ -1,24 +1,12 @@
 import React from "react";
-import { Check, Monitor, Moon, Sun } from "lucide-react";
+import { Check, Moon } from "lucide-react";
 
 const OPTIONS = [
   {
     id: "dark",
     label: "Dark",
-    description: "Pure black & charcoal surfaces",
+    description: "Dark mode appearance",
     icon: Moon,
-  },
-  {
-    id: "light",
-    label: "Light",
-    description: "Crisp white minimal surfaces",
-    icon: Sun,
-  },
-  {
-    id: "system",
-    label: "System",
-    description: "Follows your device appearance",
-    icon: Monitor,
   },
 ];
 
