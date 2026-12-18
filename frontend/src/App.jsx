@@ -8,6 +8,7 @@ import DashboardPage from "./pages/DashboardPage";
 import ExplorePage from "./pages/ExplorePage";
 import LoginPage from "./pages/LoginPage";
 import MessagesPage from "./pages/MessagesPage";
+import MicrosoftCallbackPage from "./pages/MicrosoftCallbackPage";
 import NotificationsPage from "./pages/NotificationsPage";
 import ProfilePage from "./pages/ProfilePage";
 import RegisterPage from "./pages/RegisterPage";
@@ -69,6 +70,10 @@ export default function App() {
                   <RegisterPage />
                 </PublicOnlyRoute>
               }
+            />
+            <Route
+              path="/auth/microsoft/callback"
+              element={<MicrosoftCallbackPage />}
             />
             <Route
               path="/verify"

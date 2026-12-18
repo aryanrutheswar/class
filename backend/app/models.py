@@ -34,6 +34,14 @@ class User(Base):
     university = Column(String(120), nullable=False, default="")
     major = Column(String(120), nullable=False, default="")
     graduation_year = Column(Integer, nullable=True)
+    microsoft_oid = Column(String(64), unique=True, nullable=True, index=True)
+    microsoft_tid = Column(String(64), nullable=True, index=True)
+    roll_number = Column(String(40), unique=True, nullable=True, index=True)
+    department_id = Column(
+        Integer, ForeignKey("departments.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    account_status = Column(String(20), nullable=False, default="active", index=True)
+    last_login_at = Column(DateTime, nullable=True)
     is_verified = Column(Boolean, nullable=False, default=False)
     verification_code = Column(String(12), nullable=True)
     created_at = Column(DateTime, nullable=False, default=utcnow)
@@ -43,6 +51,13 @@ class User(Base):
         "UserPreference",
         back_populates="user",
         uselist=False,
+        cascade="all, delete-orphan",
+    )
+    department = relationship("Department", back_populates="users")
+    user_roles = relationship(
+        "UserRole",
+        foreign_keys="UserRole.user_id",
+        back_populates="user",
         cascade="all, delete-orphan",
     )
     posts = relationship("Post", back_populates="author", cascade="all, delete-orphan")
@@ -339,3 +354,207 @@ class UserBlock(Base):
         Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
     created_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class Department(Base):
+    __tablename__ = "departments"
+
+    id = Column(Integer, primary_key=True, index=True)
+    code = Column(String(20), unique=True, nullable=False, index=True)
+    name = Column(String(120), unique=True, nullable=False)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+
+    users = relationship("User", back_populates="department")
+
+
+class Role(Base):
+    __tablename__ = "roles"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(32), unique=True, nullable=False, index=True)
+    hierarchy_level = Column(Integer, nullable=False, default=10)
+    description = Column(String(255), nullable=False, default="")
+
+    role_permissions = relationship(
+        "RolePermission", back_populates="role", cascade="all, delete-orphan"
+    )
+
+
+class Permission(Base):
+    __tablename__ = "permissions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    code = Column(String(64), unique=True, nullable=False, index=True)
+    description = Column(String(255), nullable=False, default="")
+
+
+class RolePermission(Base):
+    __tablename__ = "role_permissions"
+    __table_args__ = (
+        UniqueConstraint("role_id", "permission_id", name="uq_role_permissions_pair"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    role_id = Column(
+        Integer, ForeignKey("roles.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    permission_id = Column(
+        Integer, ForeignKey("permissions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+
+    role = relationship("Role", back_populates="role_permissions")
+    permission = relationship("Permission")
+
+
+class UserRole(Base):
+    __tablename__ = "user_roles"
+    __table_args__ = (
+        Index("ix_user_roles_user_active", "user_id", "is_active"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    role_id = Column(
+        Integer, ForeignKey("roles.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    department_id = Column(
+        Integer, ForeignKey("departments.id", ondelete="SET NULL"), nullable=True
+    )
+    assigned_by = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    is_active = Column(Boolean, nullable=False, default=True)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+    revoked_at = Column(DateTime, nullable=True)
+    revoked_by = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+
+    user = relationship("User", foreign_keys=[user_id], back_populates="user_roles")
+    role = relationship("Role")
+    department = relationship("Department")
+
+
+class InvestigationRequest(Base):
+    __tablename__ = "investigation_requests"
+
+    id = Column(Integer, primary_key=True, index=True)
+    case_code = Column(String(40), unique=True, nullable=False, index=True)
+    requested_by = Column(
+        Integer, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    title = Column(String(180), nullable=False)
+    reason = Column(Text, nullable=False)
+    justification = Column(Text, nullable=False)
+    target_user_ids_json = Column(Text, nullable=False, default="[]")
+    target_conversation_ids_json = Column(Text, nullable=False, default="[]")
+    requested_start_at = Column(DateTime, nullable=False)
+    requested_end_at = Column(DateTime, nullable=False)
+    status = Column(String(20), nullable=False, default="pending", index=True)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class InvestigationApproval(Base):
+    __tablename__ = "investigation_approvals"
+
+    id = Column(Integer, primary_key=True, index=True)
+    investigation_id = Column(
+        Integer,
+        ForeignKey("investigation_requests.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    reviewer_id = Column(
+        Integer, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    decision = Column(String(20), nullable=False)
+    notes = Column(Text, nullable=False, default="")
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class InvestigationAccessGrant(Base):
+    __tablename__ = "investigation_access_grants"
+    __table_args__ = (
+        UniqueConstraint(
+            "investigation_id",
+            "investigator_id",
+            "conversation_id",
+            name="uq_inv_grant_scope",
+        ),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    investigation_id = Column(
+        Integer,
+        ForeignKey("investigation_requests.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    investigator_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    conversation_id = Column(
+        Integer, ForeignKey("conversations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    scope_start_at = Column(DateTime, nullable=False)
+    scope_end_at = Column(DateTime, nullable=False)
+    expires_at = Column(DateTime, nullable=False, index=True)
+    revoked_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class InvestigatorCredential(Base):
+    __tablename__ = "investigator_credentials"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), unique=True, nullable=False
+    )
+    secret_hash = Column(String(255), nullable=False)
+    is_active = Column(Boolean, nullable=False, default=True)
+    failed_attempts = Column(Integer, nullable=False, default=0)
+    locked_until = Column(DateTime, nullable=True)
+    updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
+
+
+class AdminActivityLog(Base):
+    __tablename__ = "admin_activity_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    actor_id = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    action = Column(String(64), nullable=False, index=True)
+    target_type = Column(String(40), nullable=False, default="")
+    target_id = Column(String(64), nullable=True)
+    metadata_json = Column(Text, nullable=False, default="{}")
+    ip_address = Column(String(64), nullable=True)
+    user_agent = Column(String(255), nullable=True)
+    created_at = Column(DateTime, nullable=False, default=utcnow, index=True)
+
+
+class MessageAccessLog(Base):
+    __tablename__ = "message_access_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    investigation_id = Column(
+        Integer,
+        ForeignKey("investigation_requests.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+    grant_id = Column(
+        Integer,
+        ForeignKey("investigation_access_grants.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    investigator_id = Column(
+        Integer, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    conversation_id = Column(
+        Integer, ForeignKey("conversations.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    ip_address = Column(String(64), nullable=True)
+    accessed_at = Column(DateTime, nullable=False, default=utcnow, index=True)

@@ -1,13 +1,13 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.config import get_settings
-from app.database import Base, engine, ensure_user_profile_columns
+from app.database import Base, engine
 import app.models  # noqa: F401
 from app.routers import auth, chat, media, notifications, posts, preferences, stories, users
 
@@ -16,8 +16,8 @@ settings = get_settings()
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    Base.metadata.create_all(bind=engine)
-    ensure_user_profile_columns()
+    if settings.auto_create_schema:
+        Base.metadata.create_all(bind=engine)
     yield
 
 
@@ -35,6 +35,27 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault(
+        "Content-Security-Policy",
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+        "font-src 'self' https://fonts.gstatic.com data:; "
+        "img-src 'self' data: blob: https://*.supabase.co https://*.supabase.in; "
+        "media-src 'self' blob: https://*.supabase.co https://*.supabase.in; "
+        "connect-src 'self' https://*.supabase.co https://login.microsoftonline.com ws: wss:; "
+        "frame-ancestors 'self'; base-uri 'self'; object-src 'none'",
+    )
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault(
+        "Permissions-Policy", "camera=(self), microphone=(self), geolocation=()"
+    )
+    return response
 
 app.include_router(auth.router)
 app.include_router(preferences.router)

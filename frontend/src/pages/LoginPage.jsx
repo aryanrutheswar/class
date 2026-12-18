@@ -1,18 +1,47 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight, User } from "lucide-react";
 import ApolloLogo from "../components/ApolloLogo";
 import AuthEditorialPanel from "../components/AuthEditorialPanel";
 import PasswordInput from "../components/PasswordInput";
 import { useAuth } from "../context/AuthContext";
+import { apiFetch } from "../utils/api";
 
 export default function LoginPage() {
-  const { login } = useAuth();
+  const { login, startMicrosoftLogin } = useAuth();
   const navigate = useNavigate();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [msLoading, setMsLoading] = useState(false);
+  const [authConfig, setAuthConfig] = useState({
+    microsoft_enabled: false,
+    legacy_login_enabled: true,
+    registration_enabled: true,
+  });
+
+  useEffect(() => {
+    apiFetch("/api/auth/config")
+      .then((cfg) => {
+        if (cfg) setAuthConfig(cfg);
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleMicrosoftSignIn = async () => {
+    setError("");
+    setMsLoading(true);
+    try {
+      await startMicrosoftLogin();
+    } catch (err) {
+      setError(
+        err.message ||
+          "Microsoft Entra ID is not configured yet. Please configure university credentials first."
+      );
+      setMsLoading(false);
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -56,6 +85,42 @@ export default function LoginPage() {
           {error && (
             <div className="p-3 rounded-xl text-xs font-medium bg-rose-500/10 border border-rose-500/30 text-rose-400">
               {error}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={handleMicrosoftSignIn}
+            disabled={msLoading}
+            className="w-full py-2.5 min-h-[44px] rounded-xl text-sm font-semibold border flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-60"
+            style={{
+              backgroundColor: "var(--surface-elevated)",
+              borderColor: "var(--border)",
+              color: "var(--text-primary)",
+            }}
+          >
+            <svg width="16" height="16" viewBox="0 0 21 21" aria-hidden="true">
+              <rect x="1" y="1" width="9" height="9" fill="#F25022" />
+              <rect x="11" y="1" width="9" height="9" fill="#7FBA00" />
+              <rect x="1" y="11" width="9" height="9" fill="#00A4EF" />
+              <rect x="11" y="11" width="9" height="9" fill="#FFB900" />
+            </svg>
+            <span>
+              {msLoading
+                ? "Redirecting to Microsoft..."
+                : authConfig.microsoft_enabled
+                  ? "Sign in with Apollo Microsoft Account"
+                  : "Sign in with Microsoft (Pending Config)"}
+            </span>
+          </button>
+
+          {authConfig.legacy_login_enabled && (
+            <div className="relative flex items-center py-1">
+              <div className="flex-grow border-t" style={{ borderColor: "var(--border)" }} />
+              <span className="px-3 text-[11px]" style={{ color: "var(--text-muted)" }}>
+                or continue with existing account
+              </span>
+              <div className="flex-grow border-t" style={{ borderColor: "var(--border)" }} />
             </div>
           )}
 

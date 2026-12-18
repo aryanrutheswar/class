@@ -20,25 +20,8 @@ class Base(DeclarativeBase):
 
 
 def ensure_user_profile_columns() -> None:
-    """Idempotently add avatar_url and website_url to existing users tables."""
-    inspector = inspect(engine)
-    if "users" not in inspector.get_table_names():
-        return
-    existing = {col["name"] for col in inspector.get_columns("users")}
-    indexes = {idx["name"] for idx in inspector.get_indexes("users")}
-    with engine.begin() as conn:
-        if "avatar_url" not in existing:
-            conn.execute(
-                text("ALTER TABLE users ADD COLUMN avatar_url VARCHAR(512) NOT NULL DEFAULT ''")
-            )
-        if "website_url" not in existing:
-            conn.execute(
-                text("ALTER TABLE users ADD COLUMN website_url VARCHAR(512) NOT NULL DEFAULT ''")
-            )
-        if "ix_users_full_name" not in indexes:
-            conn.execute(
-                text("CREATE INDEX ix_users_full_name ON users (full_name)")
-            )
+    """Deprecated: schema changes are managed exclusively by Alembic migrations."""
+    return None
 
 
 def get_db():

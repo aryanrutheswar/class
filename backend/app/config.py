@@ -38,6 +38,27 @@ class Settings(BaseSettings):
     aws_endpoint_url_s3: str = ""
     s3_bucket: str = ""
 
+    # Microsoft Entra ID (Single-Tenant OAuth 2.0 / OIDC)
+    microsoft_tenant_id: str = ""
+    microsoft_client_id: str = ""
+    microsoft_client_secret: str = ""
+    microsoft_redirect_uri: str = "http://localhost:5173/auth/microsoft/callback"
+
+    # Auth & Oversight Flags (keep legacy login enabled until Microsoft SSO is tested)
+    allow_legacy_password_login: bool = True
+    allow_public_registration: bool = True
+    oversight_unlock_ttl_minutes: int = 15
+    auto_create_schema: bool = False
+
+    @property
+    def microsoft_auth_configured(self) -> bool:
+        return bool(
+            self.microsoft_tenant_id.strip()
+            and self.microsoft_client_id.strip()
+            and self.microsoft_client_secret.strip()
+            and self.microsoft_redirect_uri.strip()
+        )
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

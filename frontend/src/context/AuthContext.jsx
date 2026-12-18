@@ -73,6 +73,28 @@ export function AuthProvider({ children }) {
     [syncUser]
   );
 
+  const startMicrosoftLogin = useCallback(async () => {
+    const res = await apiFetch("/api/auth/microsoft/login");
+    if (res?.authorize_url) {
+      window.location.assign(res.authorize_url);
+    }
+    return res;
+  }, []);
+
+  const completeMicrosoftLogin = useCallback(
+    async (code, state) => {
+      const res = await apiFetch("/api/auth/microsoft/callback", {
+        method: "POST",
+        body: JSON.stringify({ code, state }),
+      });
+      setStoredToken(res.access_token);
+      setVerificationHint(null);
+      syncUser(res.user);
+      return res;
+    },
+    [syncUser]
+  );
+
   const verifyAccount = useCallback(
     async (code) => {
       const updated = await apiFetch("/api/auth/verify", {
@@ -127,6 +149,8 @@ export function AuthProvider({ children }) {
         verificationHint,
         register,
         login,
+        startMicrosoftLogin,
+        completeMicrosoftLogin,
         verifyAccount,
         resendVerification,
         logout,

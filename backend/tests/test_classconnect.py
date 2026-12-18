@@ -700,3 +700,144 @@ def test_follow_search_and_counts(client: TestClient):
     assert unfollow_r.json()["following"] is False
     assert unfollow_r.json()["my_following_count"] == 1
 
+
+def test_microsoft_single_tenant_auth_and_validation(client: TestClient, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from urllib.parse import parse_qs, urlparse
+    import jwt as pyjwt
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from fastapi import HTTPException
+
+    from app.config import Settings
+    from app.microsoft_auth import (
+        MICROSOFT_PERSONAL_TENANT_ID,
+        verify_id_token_claims,
+    )
+
+    # 1. With placeholder env vars, Microsoft login cleanly reports 503 (not configured)
+    cfg = client.get("/api/auth/config")
+    assert cfg.status_code == 200
+    assert cfg.json()["microsoft_enabled"] is False
+    assert cfg.json()["legacy_login_enabled"] is True
+
+    unconf = client.get("/api/auth/microsoft/login")
+    assert unconf.status_code == 503
+
+    # 2. Test RS256 ID token + single-tenant tid + oid + nonce validation using ephemeral test RSA keys
+    private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    public_key = private_key.public_key()
+
+    test_tenant = "11111111-2222-3333-4444-555555555555"
+    test_client_id = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+    test_settings = Settings(
+        microsoft_tenant_id=test_tenant,
+        microsoft_client_id=test_client_id,
+        microsoft_client_secret="test-secret-only",
+        microsoft_redirect_uri="http://localhost:5173/auth/microsoft/callback",
+    )
+
+    def make_id_token(tid: str, nonce: str = "nonce-123", oid: str = "oid-user-1") -> str:
+        now = datetime.now(timezone.utc)
+        return pyjwt.encode(
+            {
+                "iss": f"https://login.microsoftonline.com/{test_tenant}/v2.0",
+                "aud": test_client_id,
+                "sub": "sub-123",
+                "oid": oid,
+                "tid": tid,
+                "nonce": nonce,
+                "email": f"{oid}@apollouniversity.edu.in",
+                "name": "Apollo Student",
+                "iat": int(now.timestamp()),
+                "exp": int((now + timedelta(minutes=10)).timestamp()),
+            },
+            private_key,
+            algorithm="RS256",
+        )
+
+    # Valid Apollo University tenant token succeeds
+    valid_claims = verify_id_token_claims(
+        make_id_token(test_tenant), "nonce-123", test_settings, signing_key=public_key
+    )
+    assert valid_claims["oid"] == "oid-user-1"
+    assert valid_claims["tid"] == test_tenant
+
+    # Personal Microsoft account (MSA) is rejected with 403
+    try:
+        verify_id_token_claims(
+            make_id_token(MICROSOFT_PERSONAL_TENANT_ID),
+            "nonce-123",
+            test_settings,
+            signing_key=public_key,
+        )
+        assert False, "Personal Microsoft tenant must be rejected"
+    except HTTPException as exc:
+        assert exc.status_code == 403
+
+    # External organization tenant is rejected with 403
+    try:
+        verify_id_token_claims(
+            make_id_token("99999999-9999-9999-9999-999999999999"),
+            "nonce-123",
+            test_settings,
+            signing_key=public_key,
+        )
+        assert False, "External organization tenant must be rejected"
+    except HTTPException as exc:
+        assert exc.status_code == 403
+
+    # Nonce mismatch is rejected with 401
+    try:
+        verify_id_token_claims(
+            make_id_token(test_tenant, nonce="wrong-nonce"),
+            "nonce-123",
+            test_settings,
+            signing_key=public_key,
+        )
+        assert False, "Nonce mismatch must be rejected"
+    except HTTPException as exc:
+        assert exc.status_code == 401
+
+    # 3. Full /api/auth/microsoft/login -> /api/auth/microsoft/callback flow (mocked token exchange)
+    monkeypatch.setattr("app.routers.auth.get_settings", lambda: test_settings)
+    login_res = client.get("/api/auth/microsoft/login")
+    assert login_res.status_code == 200
+    auth_url = login_res.json()["authorize_url"]
+    parsed_q = parse_qs(urlparse(auth_url).query)
+    state_val = parsed_q["state"][0]
+    nonce_val = parsed_q["nonce"][0]
+
+    oid_unique = f"oid_{uuid.uuid4().hex[:8]}"
+    monkeypatch.setattr(
+        "app.routers.auth.exchange_code_for_tokens",
+        lambda code, verifier, settings: {
+            "id_token": make_id_token(test_tenant, nonce=nonce_val, oid=oid_unique)
+        },
+    )
+    monkeypatch.setattr(
+        "app.routers.auth.verify_id_token_claims",
+        lambda id_token, expected_nonce, settings: verify_id_token_claims(
+            id_token, expected_nonce, settings, signing_key=public_key
+        ),
+    )
+
+    cb_res = client.post(
+        "/api/auth/microsoft/callback",
+        json={"code": "mock-auth-code", "state": state_val},
+    )
+    assert cb_res.status_code == 200
+    body = cb_res.json()
+    assert body["access_token"]
+    assert body["user"]["microsoft_linked"] is True
+    assert body["user"]["roles"] == ["STUDENT"]
+
+
+def test_pytest_isolated_from_dev_and_prod_db():
+    from app.config import get_settings
+
+    assert engine.url.database == "classconnect_test"
+    assert "test" in (engine.url.database or "").lower()
+    assert get_settings().auto_create_schema is True
+
+
+

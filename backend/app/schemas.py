@@ -111,6 +111,9 @@ class UserSummary(BaseModel):
 class UserMe(UserSummary):
     email: str
     is_verified: bool
+    account_status: str = "active"
+    microsoft_linked: bool = False
+    roles: List[str] = []
     created_at: datetime
     preferences: PreferencesResponse
 
@@ -120,6 +123,17 @@ class AuthResponse(BaseModel):
     token_type: str = "bearer"
     user: UserMe
     verification_code_hint: Optional[str] = None
+
+
+class AuthConfigResponse(BaseModel):
+    microsoft_enabled: bool
+    legacy_login_enabled: bool
+    registration_enabled: bool
+
+
+class MicrosoftCallbackRequest(BaseModel):
+    code: str = Field(min_length=1, max_length=4096)
+    state: str = Field(min_length=1, max_length=512)
 
 
 class ProfileUpdateRequest(BaseModel):
