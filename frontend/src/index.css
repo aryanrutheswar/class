@@ -128,6 +128,7 @@ body,
 }
 
 @media (prefers-reduced-motion: reduce) {
+
   body,
   .theme-transition,
   * {
@@ -244,6 +245,7 @@ body,
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
@@ -318,15 +320,19 @@ MIT License, Copyright (c) ShaikhWahid99
   0% {
     width: 4px;
   }
+
   25% {
     width: 25%;
   }
+
   50% {
     width: 50%;
   }
+
   75% {
     width: 75%;
   }
+
   100% {
     width: calc(100% - 4px);
   }
@@ -336,23 +342,28 @@ MIT License, Copyright (c) ShaikhWahid99
   0% {
     filter: hue-rotate(0deg) brightness(1);
   }
+
   33% {
     filter: hue-rotate(15deg) brightness(1.06);
   }
+
   66% {
     filter: hue-rotate(-10deg) brightness(0.96);
   }
+
   100% {
     filter: hue-rotate(0deg) brightness(1);
   }
 }
 
 @keyframes ccTextGlow {
+
   0%,
   100% {
     opacity: 0.78;
     text-shadow: 0 0 8px rgba(18, 126, 162, 0.22);
   }
+
   50% {
     opacity: 1;
     text-shadow: 0 0 14px rgba(235, 186, 39, 0.45);
@@ -360,10 +371,12 @@ MIT License, Copyright (c) ShaikhWahid99
 }
 
 @keyframes ccBlink {
+
   0%,
   50% {
     opacity: 1;
   }
+
   51%,
   100% {
     opacity: 0;
@@ -455,72 +468,115 @@ MIT License, Copyright (c) OnlyCodeChannel (Amine Saradouni)
 }
 
 @keyframes ccBellSwing {
-  0% { transform: rotate(0deg); }
-  15% { transform: rotate(20deg); }
-  30% { transform: rotate(-10deg); }
-  45% { transform: rotate(10deg); }
-  65% { transform: rotate(-5deg); }
-  80% { transform: rotate(3deg); }
-  100% { transform: rotate(0deg); }
+  0% {
+    transform: rotate(0deg);
+  }
+
+  15% {
+    transform: rotate(20deg);
+  }
+
+  30% {
+    transform: rotate(-10deg);
+  }
+
+  45% {
+    transform: rotate(10deg);
+  }
+
+  65% {
+    transform: rotate(-5deg);
+  }
+
+  80% {
+    transform: rotate(3deg);
+  }
+
+  100% {
+    transform: rotate(0deg);
+  }
 }
 
 @keyframes ccBellClapper {
-  0% { transform: translateX(0); }
-  15% { transform: translateX(-3px); }
-  30% { transform: translateX(2.5px); }
-  45% { transform: translateX(-2.5px); }
-  60% { transform: translateX(2px); }
-  75% { transform: translateX(-1.5px); }
-  90% { transform: translateX(1px); }
-  100% { transform: translateX(0); }
+  0% {
+    transform: translateX(0);
+  }
+
+  15% {
+    transform: translateX(-3px);
+  }
+
+  30% {
+    transform: translateX(2.5px);
+  }
+
+  45% {
+    transform: translateX(-2.5px);
+  }
+
+  60% {
+    transform: translateX(2px);
+  }
+
+  75% {
+    transform: translateX(-1.5px);
+  }
+
+  90% {
+    transform: translateX(1px);
+  }
+
+  100% {
+    transform: translateX(0);
+  }
 }
 
 @keyframes ccBellWaveR {
-  0%, 100% { transform: translateY(0) scale(1); }
-  25% { transform: translateY(1px) scale(0.85); }
-  60% { transform: translateY(-0.5px) scale(0.95); }
+
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+
+  25% {
+    transform: translateY(1px) scale(0.85);
+  }
+
+  60% {
+    transform: translateY(-0.5px) scale(0.95);
+  }
 }
 
 @keyframes ccBellWaveL {
-  0%, 100% { transform: translateY(0) scale(1); }
-  25% { transform: translateY(-0.5px) scale(0.85); }
-  60% { transform: translateY(1px) scale(0.95); }
-}
 
-/* Animated BookmarkCheck Icon */
-.cc-bookmark-group {
-  transform-origin: 50% 0%;
-}
-
-.group:hover .cc-bookmark-group,
-.cc-bookmark-check:hover .cc-bookmark-group {
-  animation: ccBookmarkBounce 0.5s ease-in-out;
-}
-
-.cc-bookmark-tick {
-  stroke-dasharray: 12;
-  stroke-dashoffset: 0;
-}
-
-.group:hover .cc-bookmark-tick,
-.cc-bookmark-check:hover .cc-bookmark-tick {
-  animation: ccBookmarkDraw 0.45s ease-in-out 0.1s;
-}
-
-@keyframes ccBookmarkBounce {
-  0% { transform: scaleY(1); }
-  35% { transform: scaleY(0.82); }
-  75% { transform: scaleY(1.03); }
-  100% { transform: scaleY(1); }
-}
-
-@keyframes ccBookmarkDraw {
-  0% {
-    stroke-dashoffset: 12;
-    opacity: 0;
-  }
+  0%,
   100% {
-    stroke-dashoffset: 0;
-    opacity: 1;
+    transform: translateY(0) scale(1);
   }
+
+  25% {
+    transform: translateY(-0.5px) scale(0.85);
+  }
+
+  60% {
+    transform: translateY(1px) scale(0.95);
+  }
+}
+
+
+/* Animated Save Icon */
+.cc-save-group {
+  transform-origin: center;
+}
+
+.group:hover .cc-save-group,
+.cc-save-icon:hover .cc-save-group {
+  animation: ccSavePulse 0.5s ease-in-out;
+}
+
+@keyframes ccSavePulse {
+  0% { transform: scale(1); }
+  35% { transform: scale(0.9); }
+  75% { transform: scale(1.04); }
+  100% { transform: scale(1); }
 }

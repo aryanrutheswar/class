@@ -12,6 +12,7 @@ import AccentColorPicker from "../components/AccentColorPicker";
 import AppearanceSelector from "../components/AppearanceSelector";
 import Layout from "../components/Layout";
 import LiveThemePreview from "../components/LiveThemePreview";
+import SaveIcon from "../components/SaveIcon";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import {
@@ -174,12 +175,12 @@ export default function AppearanceSettingsPage() {
                 type="button"
                 disabled={saving || resetting}
                 onClick={handleSave}
-                className="cc-btn-accent px-5 py-2 max-md:min-h-[40px] rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                className="group cc-btn-accent px-5 py-2 max-md:min-h-[40px] rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
               >
                 {saving ? (
                   <Loader2 size={14} className="animate-spin" />
                 ) : (
-                  <Save size={14} />
+                  <SaveIcon size={14} />
                 )}
                 <span>{saving ? "Saving..." : "Save Changes"}</span>
               </button>

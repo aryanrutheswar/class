@@ -12,6 +12,7 @@ import {
 import Avatar from "../components/Avatar";
 import Layout from "../components/Layout";
 import PostCard from "../components/PostCard";
+import SaveIcon from "../components/SaveIcon";
 import { useAuth } from "../context/AuthContext";
 import { apiFetch } from "../utils/api";
 
@@ -129,7 +130,7 @@ export default function SettingsPage() {
           <button
             type="button"
             onClick={handleToggleSaved}
-            className="w-full p-4 min-h-[56px] flex items-center justify-between gap-3 text-left cursor-pointer transition-colors"
+            className="group w-full p-4 min-h-[56px] flex items-center justify-between gap-3 text-left cursor-pointer transition-colors"
             style={{ borderColor: "var(--border)" }}
           >
             <div className="flex items-center gap-3 min-w-0">
@@ -140,7 +141,7 @@ export default function SettingsPage() {
                   color: "var(--accent-ink)",
                 }}
               >
-                <Bookmark size={17} />
+                <SaveIcon size={17} />
               </div>
               <div className="min-w-0">
                 <div className="text-sm font-semibold">Save</div>
@@ -184,7 +185,7 @@ export default function SettingsPage() {
           <div className="cc-card p-4 rounded-2xl space-y-3.5">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-sm font-semibold">
-                <Bookmark size={16} style={{ color: "var(--brand-teal)" }} />
+                <SaveIcon size={16} style={{ color: "var(--brand-teal)" }} />
                 <span>Saved Posts ({savedPosts.length})</span>
               </div>
             </div>
