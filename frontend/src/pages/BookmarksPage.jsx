@@ -75,10 +75,7 @@ export default function BookmarksPage() {
         </div>
 
         {/* Category Filter Pills */}
-        <div
-          data-lenis-prevent
-          className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5"
-        >
+        <div className="flex flex-wrap items-center gap-2 py-0.5">
           {SAVED_CATEGORIES.map((cat) => {
             const active = category === cat;
             return (
@@ -86,7 +83,7 @@ export default function BookmarksPage() {
                 key={cat}
                 type="button"
                 onClick={() => setCategory(cat)}
-                className="px-3.5 py-1.5 max-md:min-h-[40px] rounded-full text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
+                className="px-3 py-1.5 max-md:min-h-[38px] rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                 style={{
                   backgroundColor: active
                     ? "var(--accent-color)"
