@@ -1,6 +1,10 @@
+/*
+From Uiverse.io by OnlyCodeChannel - https://uiverse.io/OnlyCodeChannel/ugly-penguin-43
+MIT License, Copyright (c) OnlyCodeChannel (Amine Saradouni)
+*/
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowRight, Search, X } from "lucide-react";
+import { ArrowRight, X } from "lucide-react";
 import { apiFetch } from "../utils/api";
 import Avatar from "./Avatar";
 
@@ -92,13 +96,8 @@ export default function StudentSearchBar() {
   };
 
   return (
-    <div ref={wrapRef} className="relative flex-1 max-w-md mx-2 sm:mx-4">
-      <form onSubmit={handleSubmit} className="relative">
-        <Search
-          size={15}
-          className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-          style={{ color: "var(--text-muted)" }}
-        />
+    <div ref={wrapRef} className="relative flex-1 max-w-[260px]">
+      <form onSubmit={handleSubmit} className="cc-uiverse-search-box">
         <input
           type="text"
           value={query}
@@ -107,9 +106,9 @@ export default function StudentSearchBar() {
             setQuery(e.target.value);
             setOpen(true);
           }}
-          placeholder="Search..."
+          placeholder="Search students..."
           aria-label="Search"
-          className="cc-input w-full pl-9 pr-8 py-1.5 sm:py-2 text-xs sm:text-sm"
+          className="cc-uiverse-search-input"
         />
         {query && (
           <button
@@ -119,12 +118,34 @@ export default function StudentSearchBar() {
               setResults([]);
             }}
             aria-label="Clear search"
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md cursor-pointer"
+            className="absolute right-10 top-1/2 -translate-y-1/2 p-1 rounded-full cursor-pointer"
             style={{ color: "var(--text-muted)" }}
           >
-            <X size={13} />
+            <X size={12} />
           </button>
         )}
+        <button
+          type="submit"
+          aria-label="Submit search"
+          className="cc-uiverse-search-button"
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="16"
+            height="16"
+            viewBox="0 0 29 29"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M23.7953 23.9182L19.0585 19.1814M19.0585 19.1814C19.8188 18.4211 20.4219 17.5185 20.8333 16.5251C21.2448 15.5318 21.4566 14.4671 21.4566 13.3919C21.4566 12.3167 21.2448 11.252 20.8333 10.2587C20.4219 9.2653 19.8188 8.36271 19.0585 7.60242C18.2982 6.84214 17.3956 6.23905 16.4022 5.82759C15.4089 5.41612 14.3442 5.20435 13.269 5.20435C12.1938 5.20435 11.1291 5.41612 10.1358 5.82759C9.1424 6.23905 8.23981 6.84214 7.47953 7.60242C5.94407 9.13789 5.08145 11.2204 5.08145 13.3919C5.08145 15.5634 5.94407 17.6459 7.47953 19.1814C9.01499 20.7168 11.0975 21.5794 13.269 21.5794C15.4405 21.5794 17.523 20.7168 19.0585 19.1814Z"
+              stroke="white"
+              strokeWidth="3"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
       </form>
 
       {open && query.trim().length > 0 && (
