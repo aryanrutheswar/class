@@ -787,19 +787,20 @@ export default function ProfilePage() {
             {/* Desktop Profile Header with Apollo Teal Cover */}
             <section className="hidden md:block cc-card overflow-hidden rounded-2xl">
               <div
-                className="h-28 w-full relative"
+                className="h-24 w-full relative"
                 style={{
                   background: "linear-gradient(120deg, var(--brand-teal), var(--brand-teal-deep))",
                 }}
               />
-              <div className="px-8 pb-8 -mt-10 space-y-6">
-              <div className="flex flex-col sm:flex-row sm:items-end gap-6">
-                <div className="flex justify-center sm:justify-start">
+              <div className="px-8 pb-8 pt-4 space-y-6">
+              <div className="flex flex-col sm:flex-row sm:items-start gap-6">
+                <div className="flex justify-center sm:justify-start relative z-10 -mt-12">
                   <button
                     type="button"
                     onClick={openAvatarModal}
-                    className="rounded-full p-1 bg-white shrink-0 cursor-pointer transition-transform hover:scale-[1.02] active:scale-95 shadow-md"
+                    className="rounded-full p-1 shrink-0 cursor-pointer transition-transform hover:scale-[1.02] active:scale-95 shadow-md"
                     style={{
+                      backgroundColor: "var(--surface)",
                       border:
                         userStories.length > 0
                           ? "2.5px solid var(--accent-color)"
