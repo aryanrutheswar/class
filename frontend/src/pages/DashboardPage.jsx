@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import gsap from "gsap";
-import { Plus, Search, Sparkles } from "lucide-react";
+import { Award, Image as ImageIcon, Plus, Search, Sparkles, Video } from "lucide-react";
 import Avatar from "../components/Avatar";
 import CreatePostModal from "../components/CreatePostModal";
 import CreateStoryModal from "../components/CreateStoryModal";
@@ -105,74 +105,122 @@ export default function DashboardPage() {
 
   return (
     <Layout onCreateClick={() => setShowModal(true)}>
-      <div className="max-w-[630px] mx-auto space-y-4 md:space-y-6">
-        {/* Campus Circle Ring Strip (Reference Phone 1) */}
-        <section className="space-y-2.5">
-          <div className="flex items-center justify-between px-0.5">
-            <h2 className="font-display font-bold text-sm md:text-base">Campus Circle</h2>
-            <Link
-              to="/explore"
-              className="hidden md:inline text-xs font-semibold hover:underline"
-              style={{ color: "var(--accent-ink)" }}
+      <div className="max-w-[700px] mx-auto space-y-4 md:space-y-5">
+        {/* Post Composer Card (Reference Image) */}
+        <section className="cc-card cc-no-pop p-3.5 sm:p-4 rounded-2xl space-y-3">
+          <div className="flex items-center gap-3">
+            <Avatar name={user?.full_name || "You"} src={user?.avatar_url} size="md" highlight />
+            <button
+              type="button"
+              onClick={() => setShowModal(true)}
+              className="flex-1 text-left px-4 py-2.5 rounded-full text-xs sm:text-sm border cursor-pointer transition-colors hover:bg-[#E1F0F2]"
+              style={{
+                backgroundColor: "var(--surface-elevated)",
+                borderColor: "var(--border)",
+                color: "var(--text-secondary)",
+              }}
             >
-              View all
-            </Link>
+              What&apos;s on your mind, {(user?.full_name || "Student").split(" ")[0]}?
+            </button>
           </div>
+          <div
+            className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t"
+            style={{ borderColor: "var(--border-subtle)" }}
+          >
+            <div className="flex items-center gap-1 sm:gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => setShowModal(true)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold hover:bg-[#F4FAFB] cursor-pointer"
+                style={{ color: "var(--text-primary)" }}
+              >
+                <ImageIcon size={15} style={{ color: "var(--brand-teal)" }} />
+                <span>Photo</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowModal(true)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold hover:bg-[#F4FAFB] cursor-pointer"
+                style={{ color: "var(--text-primary)" }}
+              >
+                <Video size={15} style={{ color: "var(--brand-teal)" }} />
+                <span>Video</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowModal(true)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold hover:bg-[#F4FAFB] cursor-pointer"
+                style={{ color: "var(--text-primary)" }}
+              >
+                <Award size={15} style={{ color: "var(--accent-color)" }} />
+                <span>Achievement</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowStoryModal(true)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold hover:bg-[#F4FAFB] cursor-pointer"
+                style={{ color: "var(--text-primary)" }}
+              >
+                <Plus size={15} style={{ color: "var(--brand-teal)" }} />
+                <span>Story</span>
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowModal(true)}
+              className="cc-btn-accent px-4 py-1.5 rounded-xl text-xs font-bold cursor-pointer"
+            >
+              Post
+            </button>
+          </div>
+        </section>
 
+        {/* Stories Cards Strip (Reference Image) */}
+        <section className="space-y-2">
           <div
             data-lenis-prevent
-            className="md:cc-card cc-no-pop md:p-3.5 md:rounded-2xl flex items-center gap-3.5 md:gap-4 overflow-x-auto no-scrollbar py-1"
+            className="flex items-stretch gap-3 overflow-x-auto no-scrollbar py-1"
           >
-            {/* Your Story ring */}
+            {/* Create Story Teal Card */}
+            <button
+              type="button"
+              onClick={() => setShowStoryModal(true)}
+              className="w-24 sm:w-28 h-32 rounded-2xl shrink-0 flex flex-col items-center justify-center gap-2 text-white shadow-sm cursor-pointer transition-transform hover:-translate-y-0.5"
+              style={{
+                background: "linear-gradient(160deg, var(--brand-teal), var(--brand-teal-deep))",
+              }}
+            >
+              <span className="w-9 h-9 rounded-full bg-white flex items-center justify-center shadow-xs">
+                <Plus size={18} strokeWidth={2.5} style={{ color: "var(--brand-teal)" }} />
+              </span>
+              <span className="text-xs font-bold leading-tight text-center px-2">
+                Create<br />Story
+              </span>
+            </button>
+
+            {/* Your Active Story Card (if any) */}
             {(() => {
               const myGroupIdx = storyGroups.findIndex(
                 (g) => g.author?.id === user?.id
               );
-              const hasOwnStory = myGroupIdx !== -1;
+              if (myGroupIdx === -1) return null;
               return (
-                <div className="flex flex-col items-center gap-1.5 shrink-0 relative">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      hasOwnStory
-                        ? setViewerGroupIndex(myGroupIdx)
-                        : setShowStoryModal(true)
-                    }
-                    className="relative p-0.5 rounded-full cursor-pointer group"
-                    style={{
-                      border: hasOwnStory
-                        ? "2px solid var(--accent-color)"
-                        : "2px dashed var(--accent-color)",
-                    }}
-                    aria-label={hasOwnStory ? "View your story" : "Add to your story"}
-                  >
-                    <Avatar
-                      name={user?.full_name || "You"}
-                      src={user?.avatar_url}
-                      size="md"
-                    />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setShowStoryModal(true);
-                    }}
-                    aria-label="Create story"
-                    title="Add to your story"
-                    className="absolute bottom-5 -right-0.5 w-5 h-5 rounded-full flex items-center justify-center border-2 cursor-pointer"
-                    style={{
-                      backgroundColor: "var(--accent-color)",
-                      color: "var(--accent-fg)",
-                      borderColor: "var(--surface)",
-                    }}
-                  >
-                    <Plus size={11} strokeWidth={3} />
-                  </button>
-                  <span className="text-[11px] font-medium max-w-[64px] truncate">
+                <button
+                  type="button"
+                  onClick={() => setViewerGroupIndex(myGroupIdx)}
+                  className="w-24 sm:w-28 h-32 rounded-2xl shrink-0 p-2.5 flex flex-col items-center justify-between bg-white border shadow-sm cursor-pointer transition-transform hover:-translate-y-0.5"
+                  style={{
+                    borderColor: "var(--accent-color)",
+                    background: "linear-gradient(180deg, #EAF5F6 0%, #FFFFFF 100%)",
+                  }}
+                >
+                  <div className="p-0.5 rounded-full" style={{ border: "2.5px solid var(--accent-color)" }}>
+                    <Avatar name={user?.full_name || "You"} src={user?.avatar_url} size="md" highlight />
+                  </div>
+                  <span className="text-[11px] font-bold truncate w-full text-center">
                     Your Story
                   </span>
-                </div>
+                </button>
               );
             })()}
 
@@ -185,23 +233,21 @@ export default function DashboardPage() {
                   key={`story-${grp.author.id}`}
                   type="button"
                   onClick={() => setViewerGroupIndex(idx)}
-                  className="flex flex-col items-center gap-1.5 shrink-0 cursor-pointer group"
+                  className="w-24 sm:w-28 h-32 rounded-2xl shrink-0 p-2.5 flex flex-col items-center justify-between bg-white border shadow-sm cursor-pointer transition-transform hover:-translate-y-0.5"
+                  style={{
+                    borderColor: "var(--border)",
+                    background: "linear-gradient(180deg, #E1F0F2 0%, #0B566F 100%)",
+                  }}
                 >
-                  <div
-                    className="p-0.5 rounded-full transition-transform group-hover:scale-105"
-                    style={{ border: "2px solid var(--accent-color)" }}
-                  >
+                  <div className="p-0.5 rounded-full bg-white/90" style={{ border: "2.5px solid var(--accent-color)" }}>
                     <Avatar
                       name={grp.author.full_name}
                       src={grp.author.avatar_url}
                       size="md"
                     />
                   </div>
-                  <span
-                    className="text-[11px] font-medium max-w-[64px] truncate"
-                    style={{ color: "var(--text-primary)" }}
-                  >
-                    @{grp.author.username}
+                  <span className="text-[11px] font-bold truncate w-full text-center text-white drop-shadow-xs">
+                    {grp.author.full_name.split(" ")[0]}
                   </span>
                 </button>
               ))}
@@ -215,12 +261,10 @@ export default function DashboardPage() {
                 <Link
                   key={peer.id}
                   to={`/profile/${peer.username}`}
-                  className="flex flex-col items-center gap-1.5 shrink-0 group"
+                  className="w-24 sm:w-28 h-32 rounded-2xl shrink-0 p-2.5 flex flex-col items-center justify-between bg-white border shadow-sm transition-transform hover:-translate-y-0.5"
+                  style={{ borderColor: "var(--border)" }}
                 >
-                  <div
-                    className="p-0.5 rounded-full transition-transform group-hover:scale-105"
-                    style={{ border: "1px solid var(--border)" }}
-                  >
+                  <div className="p-0.5 rounded-full" style={{ border: "2px solid var(--border)" }}>
                     <Avatar
                       name={peer.full_name}
                       src={peer.avatar_url}
@@ -228,35 +272,13 @@ export default function DashboardPage() {
                     />
                   </div>
                   <span
-                    className="text-[11px] max-w-[64px] truncate"
-                    style={{ color: "var(--text-secondary)" }}
+                    className="text-[11px] font-semibold truncate w-full text-center"
+                    style={{ color: "var(--text-primary)" }}
                   >
                     {peer.full_name.split(" ")[0]}
                   </span>
                 </Link>
               ))}
-
-            <Link
-              to="/explore"
-              className="md:hidden flex flex-col items-center justify-center gap-1.5 shrink-0"
-            >
-              <div
-                className="w-11 h-11 rounded-full border flex items-center justify-center text-[11px] font-semibold"
-                style={{
-                  borderColor: "var(--border)",
-                  backgroundColor: "var(--surface-elevated)",
-                  color: "var(--text-secondary)",
-                }}
-              >
-                All
-              </div>
-              <span
-                className="text-[11px]"
-                style={{ color: "var(--text-secondary)" }}
-              >
-                View all
-              </span>
-            </Link>
           </div>
         </section>
 

@@ -14,6 +14,7 @@ import ProfilePage from "./pages/ProfilePage";
 import RegisterPage from "./pages/RegisterPage";
 import SettingsPage from "./pages/SettingsPage";
 import AppearanceSettingsPage from "./pages/AppearanceSettingsPage";
+import AdminPanelPage from "./pages/AdminPanelPage";
 
 function FullscreenLoader() {
   return (
@@ -140,6 +141,14 @@ export default function App() {
               element={
                 <ProtectedRoute>
                   <AppearanceSettingsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin"
+              element={
+                <ProtectedRoute>
+                  <AdminPanelPage />
                 </ProtectedRoute>
               }
             />

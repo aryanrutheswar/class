@@ -1,18 +1,16 @@
 export const ACCENT_PRESETS = [
+  { name: "Apollo Gold", hex: "#EBBA27" },
+  { name: "Apollo Teal", hex: "#127EA2" },
+  { name: "Deep Teal", hex: "#0B566F" },
   { name: "Emerald", hex: "#10B981" },
-  { name: "White", hex: "#FFFFFF" },
   { name: "Ocean Blue", hex: "#3B82F6" },
   { name: "Purple", hex: "#A855F7" },
   { name: "Rose", hex: "#F43F5E" },
-  { name: "Copper", hex: "#C47A48" },
-  { name: "Gold", hex: "#D4AF37" },
-  { name: "Cyan", hex: "#06B6D4" },
   { name: "Orange", hex: "#F97316" },
-  { name: "Pink", hex: "#EC4899" },
 ];
 
 export const DEFAULT_PREFERENCES = {
-  accent_color: "#D4AF37",
+  accent_color: "#EBBA27",
   theme_mode: "light",
   onboarding_completed: true,
 };

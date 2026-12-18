@@ -784,19 +784,26 @@ export default function ProfilePage() {
               </div>
             </section>
 
-            {/* Desktop Profile Header (unchanged) */}
-            <section className="hidden md:block cc-card p-8 rounded-2xl space-y-6">
-              <div className="flex flex-col sm:flex-row sm:items-center gap-6">
+            {/* Desktop Profile Header with Apollo Teal Cover */}
+            <section className="hidden md:block cc-card overflow-hidden rounded-2xl">
+              <div
+                className="h-28 w-full relative"
+                style={{
+                  background: "linear-gradient(120deg, var(--brand-teal), var(--brand-teal-deep))",
+                }}
+              />
+              <div className="px-8 pb-8 -mt-10 space-y-6">
+              <div className="flex flex-col sm:flex-row sm:items-end gap-6">
                 <div className="flex justify-center sm:justify-start">
                   <button
                     type="button"
                     onClick={openAvatarModal}
-                    className="rounded-full p-0.5 shrink-0 cursor-pointer transition-transform hover:scale-[1.02] active:scale-95"
+                    className="rounded-full p-1 bg-white shrink-0 cursor-pointer transition-transform hover:scale-[1.02] active:scale-95 shadow-md"
                     style={{
                       border:
                         userStories.length > 0
                           ? "2.5px solid var(--accent-color)"
-                          : "2px solid transparent",
+                          : "2px solid var(--border)",
                     }}
                     aria-label="View profile picture"
                   >
@@ -988,6 +995,7 @@ export default function ProfilePage() {
                     </a>
                   )}
                 </div>
+              </div>
               </div>
             </section>
 

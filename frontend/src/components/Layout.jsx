@@ -1,14 +1,20 @@
 import React, { useEffect, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
+  Award,
   Bell,
   Bookmark,
+  ChevronDown,
+  Compass,
+  GraduationCap,
   Home,
+  LogOut,
   MessageCircle,
   Plus,
-  Search,
   Settings,
+  ShieldCheck,
   User,
+  Users,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { apiFetch, getStoredToken } from "../utils/api";
@@ -33,11 +39,15 @@ export default function Layout({
   const isFeedPage = location.pathname === "/";
   const [unreadCount, setUnreadCount] = useState(0);
   const [unreadMsgCount, setUnreadMsgCount] = useState(0);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [myStats, setMyStats] = useState({
     posts_count: 0,
     followers_count: 0,
     following_count: 0,
   });
+
+  const userRoles = Array.isArray(user?.roles) ? user.roles : ["STUDENT"];
+  const hasAdminAccess = userRoles.some((r) => r && r !== "STUDENT");
 
   useEffect(() => {
     let active = true;
@@ -94,7 +104,6 @@ export default function Layout({
     };
   }, []);
 
-  // Request browser/device notification permission on first user gesture
   useEffect(() => {
     if (!user?.id) return;
     const onFirstGesture = () => {
@@ -106,7 +115,6 @@ export default function Layout({
     };
   }, [user?.id]);
 
-  // Listen for incoming chat messages while outside /messages and notify to device
   useEffect(() => {
     if (location.pathname === "/messages") {
       setUnreadMsgCount(0);
@@ -173,6 +181,7 @@ export default function Layout({
   }, [location.pathname, user?.id, navigate]);
 
   const handleLogout = async () => {
+    setProfileMenuOpen(false);
     await logout();
     navigate("/login");
   };
@@ -185,275 +194,127 @@ export default function Layout({
     }
   };
 
-  const navItems = [
-    { to: "/", label: "Feed", icon: Home, end: true },
-    { to: "/explore", label: "Search", icon: Search },
-    { to: "/messages", label: "Messages", icon: MessageCircle },
-    {
-      to: "/notifications",
-      label: "Notifications",
-      icon: Bell,
-      badge: unreadCount,
-    },
+  const topNavItems = [
+    { to: "/", label: "Home", icon: Home, end: true },
+    { to: "/explore", label: "Explore", icon: Compass },
+    { to: "/messages", label: "Messages", icon: MessageCircle, badge: unreadMsgCount },
+    { to: "/notifications", label: "Notifications", icon: Bell, badge: unreadCount },
     { to: "/bookmarks", label: "Bookmarks", icon: Bookmark },
-    {
-      to: user ? `/profile/${user.username}` : "/",
-      label: "Profile",
-      icon: User,
-    },
+  ];
+
+  const sideNavItems = [
+    { to: "/", label: "Dashboard", icon: Home, end: true },
+    { to: "/explore", label: "Explore", icon: Compass },
+    { to: "/messages", label: "Messages", icon: MessageCircle, badge: unreadMsgCount },
+    { to: "/notifications", label: "Notifications", icon: Bell, badge: unreadCount },
+    { to: "/bookmarks", label: "Bookmarks", icon: Bookmark },
+    { to: "/explore?tab=communities", label: "Communities", icon: Users },
+    { to: user ? `/profile/${user.username}` : "/", label: "Achievements", icon: Award },
+    { to: "/settings", label: "Settings", icon: Settings },
+    ...(hasAdminAccess ? [{ to: "/admin", label: "Admin Panel", icon: ShieldCheck }] : []),
+  ];
+
+  const mobileNavItems = [
+    { to: "/", label: "Home", icon: Home, end: true },
+    { to: "/explore", label: "Explore", icon: Compass },
+    { to: "/messages", label: "Messages", icon: MessageCircle, badge: unreadMsgCount },
+    { to: "/bookmarks", label: "Saved", icon: Bookmark },
+    { to: user ? `/profile/${user.username}` : "/", label: "Profile", icon: User },
   ];
 
   return (
     <div
-      className="min-h-screen flex theme-transition"
+      className="min-h-screen flex flex-col theme-transition"
       style={{ backgroundColor: "var(--background)", color: "var(--text-primary)" }}
     >
-      {/* Left Sidebar (Reference Image 1 & 2 layout) */}
-      <aside
-        className="hidden md:flex md:fixed md:inset-y-0 md:left-0 md:w-20 lg:w-64 flex-col justify-between border-r px-3 lg:px-5 py-5 z-30 overflow-y-auto theme-transition"
-        style={{
-          backgroundColor: "var(--surface)",
-          borderColor: "var(--border)",
-        }}
+      {/* Top White Navigation Bar */}
+      <header
+        className={`${
+          hideMobileChrome || !isFeedPage ? "hidden md:block" : "block"
+        } sticky top-0 z-40 bg-white border-b pt-[env(safe-area-inset-top)] shadow-xs`}
+        style={{ borderColor: "var(--border)" }}
       >
-        <div className="space-y-5">
-          <Link
-            to="/"
-            className="flex items-center justify-center lg:justify-start px-1 group"
-          >
-            <ApolloLogo
-              variant="icon"
-              className="lg:hidden transition-transform group-hover:scale-105"
-            />
-            <ApolloLogo className="hidden lg:block h-9 transition-transform group-hover:scale-[1.03]" />
+        <div className="max-w-[1440px] mx-auto px-3 sm:px-5 h-14 md:h-16 flex items-center justify-between gap-3">
+          {/* Brand */}
+          <Link to="/" className="flex items-center gap-2.5 shrink-0">
+            <ApolloLogo className="h-8 md:h-9 w-auto border-0 px-0 py-0 rounded-lg" />
+            <span className="h-6 w-px bg-[#D5E7EB] hidden sm:inline-block" />
+            <span
+              className="font-display font-bold text-lg md:text-xl tracking-tight"
+              style={{ color: "var(--brand-teal)" }}
+            >
+              ClassConnect
+            </span>
           </Link>
 
-          {/* Centered Profile Summary (as in Reference Image 1 & 2) */}
-          {user && (
-            <div
-              className="hidden lg:flex flex-col items-center text-center pt-2 pb-4 border-b space-y-2.5"
-              style={{ borderColor: "var(--border)" }}
-            >
-              <Link
-                to={`/profile/${user.username}`}
-                className="p-0.5 rounded-full transition-transform hover:scale-105"
-                style={{
-                  border: "2px solid var(--accent-color)",
-                }}
-              >
-                <Avatar name={user.full_name} src={user.avatar_url} size="lg" highlight />
-              </Link>
-              <div className="min-w-0 w-full">
-                <Link
-                  to={`/profile/${user.username}`}
-                  className="text-sm font-bold truncate block hover:underline"
-                >
-                  {user.full_name}
-                </Link>
-                <div
-                  className="text-xs truncate"
-                  style={{ color: "var(--text-secondary)" }}
-                >
-                  @{user.username}
-                </div>
-              </div>
-
-              <div className="w-full grid grid-cols-3 gap-1 pt-1 text-center">
-                <div>
-                  <div className="font-display font-bold text-sm">
-                    {myStats.posts_count}
-                  </div>
-                  <div
-                    className="text-[10px]"
-                    style={{ color: "var(--text-secondary)" }}
-                  >
-                    Posts
-                  </div>
-                </div>
-                <div
-                  className="border-x"
-                  style={{ borderColor: "var(--border)" }}
-                >
-                  <div className="font-display font-bold text-sm">
-                    {myStats.followers_count}
-                  </div>
-                  <div
-                    className="text-[10px]"
-                    style={{ color: "var(--text-secondary)" }}
-                  >
-                    Followers
-                  </div>
-                </div>
-                <div>
-                  <div className="font-display font-bold text-sm">
-                    {myStats.following_count}
-                  </div>
-                  <div
-                    className="text-[10px]"
-                    style={{ color: "var(--text-secondary)" }}
-                  >
-                    Following
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Navigation Links */}
-          <nav className="space-y-1" aria-label="Main navigation">
-            {navItems.map((item) => {
+          {/* Center Desktop Navigation Pills */}
+          <nav className="hidden lg:flex items-center gap-1">
+            {topNavItems.map((item) => {
               const Icon = item.icon;
               return (
                 <NavLink
-                  key={item.to}
+                  key={item.label}
                   to={item.to}
                   end={item.end}
-                  title={item.label}
-                  className="flex items-center justify-center lg:justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all hover:translate-x-0.5"
+                  className={({ isActive }) =>
+                    `relative flex items-center gap-2 px-3.5 py-2 rounded-full text-sm font-semibold transition-all ${
+                      isActive ? "shadow-xs" : "hover:bg-[#F4FAFB]"
+                    }`
+                  }
                   style={({ isActive }) => ({
                     backgroundColor: isActive ? "var(--accent-soft)" : "transparent",
-                    color: isActive ? "var(--accent-ink)" : "var(--text-secondary)",
+                    color: isActive ? "#263238" : "#455A64",
                     border: isActive
                       ? "1px solid var(--accent-border)"
                       : "1px solid transparent",
                   })}
                 >
-                  <span className="flex items-center gap-3.5 relative">
-                    <Icon size={19} />
-                    <span className="hidden lg:inline">{item.label}</span>
-                    {item.badge > 0 && (
-                      <span
-                        className="lg:hidden absolute -top-1 -right-1.5 min-w-[16px] h-[16px] px-1 rounded-full text-[9px] font-bold flex items-center justify-center"
-                        style={{
-                          backgroundColor: "var(--accent-color)",
-                          color: "var(--accent-fg)",
-                        }}
-                      >
-                        {item.badge}
-                      </span>
-                    )}
-                  </span>
+                  <Icon size={16} strokeWidth={2.1} />
+                  <span>{item.label}</span>
                   {item.badge > 0 && (
-                    <span
-                      className="hidden lg:flex px-2 py-0.5 rounded-full text-[11px] font-bold"
-                      style={{
-                        backgroundColor: "var(--accent-color)",
-                        color: "var(--accent-fg)",
-                      }}
-                    >
-                      {item.badge}
+                    <span className="ml-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">
+                      {item.badge > 99 ? "99+" : item.badge}
                     </span>
                   )}
                 </NavLink>
               );
             })}
           </nav>
-        </div>
 
-        {/* Bottom Logout */}
-        <div
-          className="pt-4 border-t"
-          style={{ borderColor: "var(--border)" }}
-        >
-          <button
-            type="button"
-            onClick={handleLogout}
-            title="Log out"
-            aria-label="Log out"
-            className="w-full flex items-center justify-center lg:justify-start gap-3 px-3 py-2 rounded-xl text-sm font-semibold cursor-pointer transition-transform hover:scale-[1.02]"
-            style={{ color: "var(--text-primary)" }}
-          >
-            <img
-              src="/logout-icon.png"
-              alt="Logout"
-              className="w-7 h-7 rounded-full object-cover shrink-0"
-            />
-            <span className="hidden lg:inline">Logout</span>
-          </button>
-        </div>
-      </aside>
-
-      {/* Center + Right Column Wrapper */}
-      <div className="flex-1 min-w-0 md:pl-20 lg:pl-64 flex flex-col min-h-screen">
-        {/* Top Bar (Search Pill + Bell + Messages + Create a post Pill CTA) */}
-        <header
-          className={`${
-            hideMobileChrome || !isFeedPage ? "hidden md:block" : "block"
-          } sticky top-0 z-40 backdrop-blur-md border-b theme-transition pt-[env(safe-area-inset-top)]`}
-          style={{
-            backgroundColor: "color-mix(in srgb, var(--background) 96%, transparent)",
-            borderColor: "var(--border)",
-          }}
-        >
-          <div className="w-full px-4 sm:px-8 lg:px-10 h-14 md:h-16 flex items-center justify-between gap-2 md:gap-3">
-            <Link to="/" className="flex md:hidden items-center shrink-0">
-              <ApolloLogo className="h-8 w-auto" />
-            </Link>
-
-            <div className="hidden md:flex flex-1 min-w-0 justify-center lg:justify-start">
+          {/* Right Search + Actions */}
+          <div className="flex items-center gap-2.5 shrink-0">
+            <div className="hidden md:block w-56 xl:w-64">
               <StudentSearchBar />
             </div>
 
-            <div className="flex items-center gap-2 md:gap-2.5 shrink-0">
+            {/* Mobile Header Quick Actions */}
+            <div className="flex md:hidden items-center gap-2">
               <Link
                 to="/notifications"
-                className="relative w-9 h-9 md:w-auto md:h-auto md:p-2 rounded-full flex items-center justify-center transition-colors shrink-0"
-                style={{
-                  backgroundColor: "var(--surface)",
-                  color: "var(--text-primary)",
-                  border: "1px solid var(--border)",
-                }}
+                className="relative w-9 h-9 rounded-full flex items-center justify-center border bg-[#F4FAFB]"
+                style={{ borderColor: "var(--border)", color: "var(--brand-teal)" }}
                 aria-label="Notifications"
-                title="Notifications"
               >
-                <Bell size={18} />
+                <Bell size={17} />
                 {unreadCount > 0 && (
-                  <span
-                    className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full text-[10px] font-bold flex items-center justify-center"
-                    style={{
-                      backgroundColor: "var(--accent-color)",
-                      color: "var(--accent-fg)",
-                    }}
-                  >
+                  <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">
                     {unreadCount}
                   </span>
                 )}
               </Link>
-
-              <Link
-                to="/messages"
-                className="hidden sm:flex p-2 rounded-full transition-colors"
-                style={{
-                  backgroundColor: "var(--surface)",
-                  color: "var(--text-primary)",
-                  border: "1px solid var(--border)",
-                }}
-                aria-label="Messages"
-                title="Messages"
-              >
-                <MessageCircle size={18} />
-              </Link>
-
               <button
                 type="button"
                 onClick={handleCreate}
-                className="cc-btn-accent cc-pill-btn w-9 h-9 md:w-auto md:h-auto md:px-5 md:py-2 text-xs font-semibold cursor-pointer shrink-0"
+                className="cc-btn-accent w-9 h-9 rounded-full flex items-center justify-center cursor-pointer"
                 aria-label="Create a post"
-                title="Create a post"
               >
-                <Plus size={17} strokeWidth={2.5} />
-                <span className="hidden md:inline">Create a post</span>
+                <Plus size={18} strokeWidth={2.5} />
               </button>
-
               <button
                 type="button"
                 onClick={handleLogout}
-                className="w-9 h-9 p-0.5 rounded-full cursor-pointer md:hidden border flex items-center justify-center shrink-0 transition-transform active:scale-95"
-                style={{
-                  backgroundColor: "var(--surface)",
-                  borderColor: "var(--accent-color)",
-                }}
-                title="Log out"
+                className="w-9 h-9 p-0.5 rounded-full border flex items-center justify-center cursor-pointer bg-white"
+                style={{ borderColor: "var(--accent-color)" }}
                 aria-label="Log out"
               >
                 <img
@@ -463,77 +324,257 @@ export default function Layout({
                 />
               </button>
             </div>
-          </div>
-        </header>
 
-        {/* Three-Column Body */}
-        <div
-          className={`flex-1 w-full ${
-            hideMobileChrome
-              ? "max-md:p-0 md:px-8 lg:px-10 md:py-7 md:pb-12"
-              : "px-3.5 sm:px-8 lg:px-10 py-3.5 md:py-7 pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-12"
-          }`}
+            {/* Desktop Avatar Dropdown */}
+            {user && (
+              <div className="relative hidden md:block">
+                <button
+                  type="button"
+                  onClick={() => setProfileMenuOpen((v) => !v)}
+                  className="flex items-center gap-1.5 p-1 pr-2 rounded-full border bg-[#F4FAFB] hover:bg-[#E1F0F2] transition-colors cursor-pointer"
+                  style={{ borderColor: "var(--border)" }}
+                  aria-label="Account menu"
+                >
+                  <Avatar name={user.full_name} src={user.avatar_url} size="sm" highlight />
+                  <ChevronDown size={14} style={{ color: "var(--text-secondary)" }} />
+                </button>
+                {profileMenuOpen && (
+                  <div
+                    className="absolute right-0 mt-2 w-52 bg-white rounded-2xl border shadow-xl py-1.5 z-50"
+                    style={{ borderColor: "var(--border)" }}
+                  >
+                    <div className="px-3.5 py-2 border-b" style={{ borderColor: "var(--border-subtle)" }}>
+                      <div className="text-xs font-bold truncate">{user.full_name}</div>
+                      <div className="text-[11px] truncate" style={{ color: "var(--text-secondary)" }}>
+                        @{user.username}
+                      </div>
+                    </div>
+                    <Link
+                      to={`/profile/${user.username}`}
+                      onClick={() => setProfileMenuOpen(false)}
+                      className="flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold hover:bg-[#F4FAFB]"
+                    >
+                      <User size={14} style={{ color: "var(--brand-teal)" }} />
+                      <span>View Profile</span>
+                    </Link>
+                    <Link
+                      to="/settings"
+                      onClick={() => setProfileMenuOpen(false)}
+                      className="flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold hover:bg-[#F4FAFB]"
+                    >
+                      <Settings size={14} style={{ color: "var(--brand-teal)" }} />
+                      <span>Settings</span>
+                    </Link>
+                    {hasAdminAccess && (
+                      <Link
+                        to="/admin"
+                        onClick={() => setProfileMenuOpen(false)}
+                        className="flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold hover:bg-[#F4FAFB]"
+                      >
+                        <ShieldCheck size={14} style={{ color: "var(--brand-teal)" }} />
+                        <span>Admin Panel</span>
+                      </Link>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer"
+                    >
+                      <LogOut size={14} />
+                      <span>Sign Out</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* Main Workspace Grid */}
+      <div className="flex-1 max-w-[1440px] w-full mx-auto flex min-w-0">
+        {/* Left Teal-Blue Sidebar */}
+        <aside
+          className="hidden md:flex md:w-20 lg:w-64 shrink-0 flex-col justify-between p-3 lg:p-4 gap-4"
+          style={{ backgroundColor: "var(--brand-teal)" }}
         >
-          <div className="max-w-6xl mx-auto flex justify-center gap-8 lg:gap-10 items-start">
+          <div className="space-y-3.5 sticky top-20">
+            {/* Student Profile Card */}
+            {user && (
+              <div className="hidden lg:block bg-white rounded-2xl p-3.5 shadow-sm border border-white/60">
+                <div className="flex items-center gap-3">
+                  <div className="relative shrink-0">
+                    <Avatar name={user.full_name} src={user.avatar_url} size="md" highlight />
+                    <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold truncate" style={{ color: "var(--text-primary)" }}>
+                      {user.full_name}
+                    </div>
+                    <div className="text-[11px] truncate" style={{ color: "var(--text-secondary)" }}>
+                      {[user.major, user.graduation_year ? `Class of ${user.graduation_year}` : ""]
+                        .filter(Boolean)
+                        .join(" • ") || `@${user.username}`}
+                    </div>
+                    <Link
+                      to={`/profile/${user.username}`}
+                      className="text-[11px] font-semibold inline-flex items-center gap-1 mt-0.5 hover:underline"
+                      style={{ color: "var(--brand-teal)" }}
+                    >
+                      View Profile →
+                    </Link>
+                  </div>
+                </div>
+                <div
+                  className="grid grid-cols-3 gap-1 mt-3 pt-2.5 border-t text-center"
+                  style={{ borderColor: "var(--border-subtle)" }}
+                >
+                  <Link to={`/profile/${user.username}`} className="hover:opacity-80">
+                    <div className="text-xs font-bold">{myStats.posts_count}</div>
+                    <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>Posts</div>
+                  </Link>
+                  <Link to={`/profile/${user.username}`} className="hover:opacity-80">
+                    <div className="text-xs font-bold">{myStats.followers_count}</div>
+                    <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>Followers</div>
+                  </Link>
+                  <Link to={`/profile/${user.username}`} className="hover:opacity-80">
+                    <div className="text-xs font-bold">{myStats.following_count}</div>
+                    <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>Following</div>
+                  </Link>
+                </div>
+              </div>
+            )}
+
+            {/* White Inner Navigation Card */}
+            <nav className="bg-white rounded-2xl p-1.5 lg:p-2 shadow-sm space-y-0.5">
+              {sideNavItems.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <NavLink
+                    key={item.label}
+                    to={item.to}
+                    end={item.end}
+                    className={({ isActive }) =>
+                      `relative flex items-center justify-center lg:justify-between px-2.5 lg:px-3 py-2.5 rounded-xl text-xs lg:text-sm font-semibold transition-all ${
+                        isActive ? "shadow-xs" : "hover:bg-[#F4FAFB]"
+                      }`
+                    }
+                    style={({ isActive }) => ({
+                      backgroundColor: isActive ? "var(--accent-soft)" : "transparent",
+                      color: isActive ? "#263238" : "#455A64",
+                      borderLeft: isActive ? "3px solid var(--accent-color)" : "3px solid transparent",
+                    })}
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <Icon size={17} style={{ color: "var(--brand-teal)" }} className="shrink-0" />
+                      <span className="hidden lg:inline truncate">{item.label}</span>
+                    </span>
+                    {item.badge > 0 && (
+                      <span className="hidden lg:flex min-w-[20px] h-5 px-1.5 rounded-full bg-rose-500 text-white text-[10px] font-bold items-center justify-center">
+                        {item.badge > 99 ? "99+" : item.badge}
+                      </span>
+                    )}
+                  </NavLink>
+                );
+              })}
+            </nav>
+
+            {/* Bottom Community CTA Card */}
+            <div className="hidden lg:block bg-[#F4FAFB] rounded-2xl p-4 text-center space-y-2.5 shadow-sm">
+              <div
+                className="w-10 h-10 rounded-xl mx-auto flex items-center justify-center"
+                style={{ backgroundColor: "rgba(18, 126, 162, 0.12)", color: "var(--brand-teal)" }}
+              >
+                <GraduationCap size={20} />
+              </div>
+              <div>
+                <div className="text-xs font-bold" style={{ color: "var(--brand-teal-deep)" }}>
+                  Build. Connect. Grow.
+                </div>
+                <div className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
+                  Together at Apollo
+                </div>
+              </div>
+              <Link
+                to="/explore"
+                className="cc-btn-accent w-full py-2 px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1"
+              >
+                <span>Join Communities →</span>
+              </Link>
+            </div>
+          </div>
+        </aside>
+
+        {/* Center Main Content + Right Sidebar */}
+        <div className="flex-1 min-w-0 flex flex-col">
+          <div className="flex-1 flex flex-col xl:flex-row gap-5 px-3 sm:px-5 lg:px-6 py-4 md:py-5 pb-24 md:pb-6">
             <main className="flex-1 min-w-0">{children}</main>
-            {showRightSidebar && <RightSidebar />}
+            {showRightSidebar && (
+              <div className="hidden xl:block w-80 shrink-0">
+                <RightSidebar />
+              </div>
+            )}
           </div>
         </div>
       </div>
 
+      {/* Deep Teal Footer (Desktop) */}
+      <footer
+        className="hidden md:block text-white py-3.5 px-6"
+        style={{ backgroundColor: "var(--brand-teal-deep)" }}
+      >
+        <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-4 text-xs">
+          <div className="flex items-center gap-2.5 font-display font-bold text-sm">
+            <ApolloLogo className="h-7 w-auto rounded-md border-0 px-1 py-0.5" />
+            <span>ClassConnect</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-5 text-white/90 font-medium">
+            <span>The Apollo University Campus Network</span>
+            <span>•</span>
+            <span>Verified Student &amp; Faculty Community</span>
+          </div>
+          <div className="text-white/80">
+            Apollo ClassConnect © {new Date().getFullYear()}
+          </div>
+        </div>
+      </footer>
+
       {/* Mobile Bottom Navigation */}
       {!hideMobileChrome && (
         <nav
-          className="md:hidden fixed bottom-0 inset-x-0 z-50 border-t px-1 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] grid grid-cols-5 items-center backdrop-blur-md"
-          style={{
-            backgroundColor: "color-mix(in srgb, var(--surface) 96%, transparent)",
-            borderColor: "var(--border)",
-          }}
+          className="md:hidden fixed bottom-0 inset-x-0 z-50 bg-white/95 backdrop-blur-md border-t grid grid-cols-5 items-center h-16 px-1 pb-[env(safe-area-inset-bottom)]"
+          style={{ borderColor: "var(--border)" }}
           aria-label="Mobile navigation"
         >
-          {[
-            { to: "/", label: "Feed", icon: Home, end: true },
-            { to: "/explore", label: "Search", icon: Search },
-            {
-              to: "/messages",
-              label: "Messages",
-              icon: MessageCircle,
-              badge: unreadMsgCount,
-            },
-            { to: "/bookmarks", label: "Saved", icon: Bookmark },
-            {
-              to: user ? `/profile/${user.username}` : "/",
-              label: "Profile",
-              icon: User,
-            },
-          ].map((item) => {
+          {mobileNavItems.map((item) => {
             const Icon = item.icon;
             return (
               <NavLink
-                key={item.to}
+                key={item.label}
                 to={item.to}
                 end={item.end}
-                className="relative flex flex-col items-center justify-center gap-0.5 py-1.5 px-2 mx-0.5 rounded-xl text-[11px] font-semibold min-h-[44px] transition-all active:scale-95"
-                style={({ isActive }) => ({
-                  color: isActive ? "var(--accent-ink)" : "var(--text-secondary)",
-                  backgroundColor: isActive ? "var(--accent-soft)" : "transparent",
-                })}
+                className="flex flex-col items-center justify-center gap-0.5 py-1"
               >
-                <span className="relative">
-                  <Icon size={18} />
-                  {item.badge > 0 && (
-                    <span
-                      className="absolute -top-1.5 -right-2.5 min-w-[16px] h-[16px] px-1 rounded-full text-[9px] font-bold flex items-center justify-center"
-                      style={{
-                        backgroundColor: "var(--accent-color)",
-                        color: "var(--accent-fg)",
-                      }}
-                    >
-                      {item.badge > 9 ? "9+" : item.badge}
-                    </span>
-                  )}
-                </span>
-                <span className="truncate">{item.label}</span>
+                {({ isActive }) => (
+                  <div
+                    className="relative flex flex-col items-center justify-center px-3 py-1 rounded-xl transition-all"
+                    style={{
+                      backgroundColor: isActive ? "var(--accent-soft)" : "transparent",
+                      color: isActive ? "#263238" : "var(--text-secondary)",
+                    }}
+                  >
+                    <Icon
+                      size={19}
+                      style={{ color: isActive ? "var(--brand-teal)" : "var(--text-secondary)" }}
+                    />
+                    <span className="text-[10px] font-semibold">{item.label}</span>
+                    {item.badge > 0 && (
+                      <span className="absolute -top-0.5 right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center">
+                        {item.badge > 99 ? "99+" : item.badge}
+                      </span>
+                    )}
+                  </div>
+                )}
               </NavLink>
             );
           })}
