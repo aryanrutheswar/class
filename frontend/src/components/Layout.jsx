@@ -28,6 +28,7 @@ import {
 import ApolloLogo from "./ApolloLogo";
 import Avatar from "./Avatar";
 import BellRingIcon from "./BellRingIcon";
+import BookmarkCheckIcon from "./BookmarkCheckIcon";
 import RightSidebar from "./RightSidebar";
 import StudentSearchBar from "./StudentSearchBar";
 
@@ -212,7 +213,7 @@ export default function Layout({
     { to: "/explore", label: "Explore", icon: Compass },
     { to: "/messages", label: "Messages", icon: MessageCircle, badge: unreadMsgCount },
     { to: "/notifications", label: "Notifications", icon: BellRingIcon, badge: unreadCount },
-    { to: "/bookmarks", label: "Bookmarks", icon: Bookmark },
+    { to: "/bookmarks", label: "Bookmarks", icon: BookmarkCheckIcon },
     { to: user ? `/profile/${user.username}` : "/", label: "Profile", icon: User },
   ];
 
@@ -221,7 +222,7 @@ export default function Layout({
     { to: "/explore", label: "Explore", icon: Compass },
     { to: "/messages", label: "Messages", icon: MessageCircle, badge: unreadMsgCount },
     { to: "/notifications", label: "Notifications", icon: BellRingIcon, badge: unreadCount },
-    { to: "/bookmarks", label: "Bookmarks", icon: Bookmark },
+    { to: "/bookmarks", label: "Bookmarks", icon: BookmarkCheckIcon },
     { to: "/explore?tab=communities", label: "Communities", icon: Users, exactFull: true },
     { to: user ? `/profile/${user.username}?tab=achievements` : "/", label: "Achievements", icon: Award, exactFull: true },
     { to: user ? `/profile/${user.username}` : "/", label: "Profile", icon: User, exactFull: true },
@@ -233,7 +234,7 @@ export default function Layout({
     { to: "/", label: "Home", icon: Home, end: true },
     { to: "/explore", label: "Explore", icon: Compass },
     { to: "/messages", label: "Messages", icon: MessageCircle, badge: unreadMsgCount },
-    { to: "/bookmarks", label: "Saved", icon: Bookmark },
+    { to: "/bookmarks", label: "Saved", icon: BookmarkCheckIcon },
     { to: user ? `/profile/${user.username}` : "/", label: "Profile", icon: User },
   ];
 

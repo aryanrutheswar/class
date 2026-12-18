@@ -13,6 +13,7 @@ import {
 import { useAuth } from "../context/AuthContext";
 import { apiFetch, withMediaToken } from "../utils/api";
 import Avatar from "./Avatar";
+import BookmarkCheckIcon from "./BookmarkCheckIcon";
 import MediaLightbox from "./MediaLightbox";
 
 export default function PostCard({ post, onUpdated, onDeleted }) {
@@ -159,7 +160,7 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
               }}
               aria-label={post.bookmarked_by_me ? "Saved post" : "Save post"}
             >
-              <Bookmark
+              <BookmarkCheckIcon
                 size={13}
                 fill={post.bookmarked_by_me ? "currentColor" : "none"}
               />
@@ -554,7 +555,7 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
           }}
           aria-label="Bookmark post"
         >
-          <Bookmark
+          <BookmarkCheckIcon
             size={17}
             fill={post.bookmarked_by_me ? "currentColor" : "none"}
           />
