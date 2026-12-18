@@ -27,6 +27,7 @@ import {
 } from "../utils/deviceNotifications";
 import ApolloLogo from "./ApolloLogo";
 import Avatar from "./Avatar";
+import BellRingIcon from "./BellRingIcon";
 import RightSidebar from "./RightSidebar";
 import StudentSearchBar from "./StudentSearchBar";
 
@@ -210,7 +211,7 @@ export default function Layout({
     { to: "/", label: "Home", icon: Home, end: true },
     { to: "/explore", label: "Explore", icon: Compass },
     { to: "/messages", label: "Messages", icon: MessageCircle, badge: unreadMsgCount },
-    { to: "/notifications", label: "Notifications", icon: Bell, badge: unreadCount },
+    { to: "/notifications", label: "Notifications", icon: BellRingIcon, badge: unreadCount },
     { to: "/bookmarks", label: "Bookmarks", icon: Bookmark },
     { to: user ? `/profile/${user.username}` : "/", label: "Profile", icon: User },
   ];
@@ -219,7 +220,7 @@ export default function Layout({
     { to: "/", label: "Dashboard", icon: Home, end: true },
     { to: "/explore", label: "Explore", icon: Compass },
     { to: "/messages", label: "Messages", icon: MessageCircle, badge: unreadMsgCount },
-    { to: "/notifications", label: "Notifications", icon: Bell, badge: unreadCount },
+    { to: "/notifications", label: "Notifications", icon: BellRingIcon, badge: unreadCount },
     { to: "/bookmarks", label: "Bookmarks", icon: Bookmark },
     { to: "/explore?tab=communities", label: "Communities", icon: Users, exactFull: true },
     { to: user ? `/profile/${user.username}?tab=achievements` : "/", label: "Achievements", icon: Award, exactFull: true },
@@ -271,7 +272,7 @@ export default function Layout({
                   to={item.to}
                   end={item.end}
                   className={({ isActive }) =>
-                    `relative flex items-center gap-2 px-3.5 py-2 rounded-full text-sm font-semibold transition-all ${
+                    `group relative flex items-center gap-2 px-3.5 py-2 rounded-full text-sm font-semibold transition-all ${
                       isActive ? "shadow-xs" : "hover:opacity-90"
                     }`
                   }
@@ -322,7 +323,7 @@ export default function Layout({
             <div className="flex md:hidden items-center gap-2">
               <Link
                 to="/notifications"
-                className="relative w-9 h-9 rounded-full flex items-center justify-center border"
+                className="group relative w-9 h-9 rounded-full flex items-center justify-center border"
                 style={{
                   backgroundColor: "var(--surface-elevated)",
                   borderColor: "var(--border)",
@@ -330,7 +331,7 @@ export default function Layout({
                 }}
                 aria-label="Notifications"
               >
-                <Bell size={17} />
+                <BellRingIcon size={17} />
                 {unreadCount > 0 && (
                   <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">
                     {unreadCount}
@@ -511,7 +512,7 @@ export default function Layout({
                         : item.to === "/explore"
                           ? location.pathname === "/explore" && !location.search
                           : isActive;
-                      return `relative flex items-center justify-center lg:justify-between px-2.5 lg:px-3 py-2.5 rounded-xl text-xs lg:text-sm font-semibold transition-all ${
+                      return `group relative flex items-center justify-center lg:justify-between px-2.5 lg:px-3 py-2.5 rounded-xl text-xs lg:text-sm font-semibold transition-all ${
                         active ? "shadow-xs" : "hover:opacity-90"
                       }`;
                     }}

@@ -428,3 +428,61 @@ MIT License, Copyright (c) OnlyCodeChannel (Amine Saradouni)
   box-shadow: none;
   transform: translateY(0);
 }
+
+/* Animated BellRing Icon */
+.cc-bell-ring {
+  transform-origin: top center;
+}
+
+.group:hover .cc-bell-ring,
+.cc-bell-ring:hover {
+  animation: ccBellSwing 0.9s ease-in-out;
+}
+
+.group:hover .cc-bell-clapper,
+.cc-bell-ring:hover .cc-bell-clapper {
+  animation: ccBellClapper 1.1s ease-in-out;
+}
+
+.group:hover .cc-bell-wave-r,
+.cc-bell-ring:hover .cc-bell-wave-r {
+  animation: ccBellWaveR 0.8s ease-in-out;
+}
+
+.group:hover .cc-bell-wave-l,
+.cc-bell-ring:hover .cc-bell-wave-l {
+  animation: ccBellWaveL 0.8s ease-in-out;
+}
+
+@keyframes ccBellSwing {
+  0% { transform: rotate(0deg); }
+  15% { transform: rotate(20deg); }
+  30% { transform: rotate(-10deg); }
+  45% { transform: rotate(10deg); }
+  65% { transform: rotate(-5deg); }
+  80% { transform: rotate(3deg); }
+  100% { transform: rotate(0deg); }
+}
+
+@keyframes ccBellClapper {
+  0% { transform: translateX(0); }
+  15% { transform: translateX(-3px); }
+  30% { transform: translateX(2.5px); }
+  45% { transform: translateX(-2.5px); }
+  60% { transform: translateX(2px); }
+  75% { transform: translateX(-1.5px); }
+  90% { transform: translateX(1px); }
+  100% { transform: translateX(0); }
+}
+
+@keyframes ccBellWaveR {
+  0%, 100% { transform: translateY(0) scale(1); }
+  25% { transform: translateY(1px) scale(0.85); }
+  60% { transform: translateY(-0.5px) scale(0.95); }
+}
+
+@keyframes ccBellWaveL {
+  0%, 100% { transform: translateY(0) scale(1); }
+  25% { transform: translateY(-0.5px) scale(0.85); }
+  60% { transform: translateY(1px) scale(0.95); }
+}
