@@ -1,6 +1,7 @@
 import React from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import SmoothScrollManager from "./components/SmoothScrollManager";
+import LiquidLoader from "./components/LiquidLoader";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { ThemeProvider } from "./context/ThemeContext";
 import BookmarksPage from "./pages/BookmarksPage";
@@ -19,16 +20,10 @@ import AdminPanelPage from "./pages/AdminPanelPage";
 function FullscreenLoader() {
   return (
     <div
-      className="min-h-screen flex items-center justify-center"
-      style={{ backgroundColor: "var(--background)", color: "var(--text-secondary)" }}
+      className="min-h-screen flex items-center justify-center theme-transition"
+      style={{ backgroundColor: "var(--background)", color: "var(--text-primary)" }}
     >
-      <div className="flex items-center gap-3 text-sm font-medium">
-        <span
-          className="w-3 h-3 rounded-full animate-pulse"
-          style={{ backgroundColor: "var(--accent-color)" }}
-        />
-        <span>Loading ClassConnect...</span>
-      </div>
+      <LiquidLoader label="Loading ClassConnect" />
     </div>
   );
 }

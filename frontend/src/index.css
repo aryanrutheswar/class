@@ -248,3 +248,124 @@ body,
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/*
+From Uiverse.io by ShaikhWahid99 - https://uiverse.io/ShaikhWahid99/warm-emu-89
+MIT License, Copyright (c) ShaikhWahid99
+*/
+.cc-liquid-loader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 20px;
+}
+
+.cc-loader-track {
+  position: relative;
+  width: 200px;
+  height: 32px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow:
+    inset 0 2px 4px rgba(11, 86, 111, 0.25),
+    0 2px 8px rgba(11, 86, 111, 0.12);
+}
+
+.cc-liquid-fill {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  height: calc(100% - 4px);
+  background: linear-gradient(90deg, var(--brand-teal-deep), var(--brand-teal), var(--accent-color));
+  border-radius: 14px;
+  animation:
+    ccFillProgress 4s ease-out infinite,
+    ccColorShift 3s linear infinite;
+  box-shadow:
+    0 0 12px rgba(18, 126, 162, 0.45),
+    inset 0 1px 2px rgba(255, 255, 255, 0.35);
+}
+
+.cc-loading-text {
+  color: var(--text-primary);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  animation: ccTextGlow 1s ease-in-out infinite;
+}
+
+.cc-loading-dot {
+  margin-left: 3px;
+  animation: ccBlink 1.5s infinite;
+}
+
+.cc-loading-dot:nth-of-type(1) {
+  animation-delay: 0s;
+}
+
+.cc-loading-dot:nth-of-type(2) {
+  animation-delay: 0.3s;
+}
+
+.cc-loading-dot:nth-of-type(3) {
+  animation-delay: 0.6s;
+}
+
+@keyframes ccFillProgress {
+  0% {
+    width: 4px;
+  }
+  25% {
+    width: 25%;
+  }
+  50% {
+    width: 50%;
+  }
+  75% {
+    width: 75%;
+  }
+  100% {
+    width: calc(100% - 4px);
+  }
+}
+
+@keyframes ccColorShift {
+  0% {
+    filter: hue-rotate(0deg) brightness(1);
+  }
+  33% {
+    filter: hue-rotate(15deg) brightness(1.06);
+  }
+  66% {
+    filter: hue-rotate(-10deg) brightness(0.96);
+  }
+  100% {
+    filter: hue-rotate(0deg) brightness(1);
+  }
+}
+
+@keyframes ccTextGlow {
+  0%,
+  100% {
+    opacity: 0.78;
+    text-shadow: 0 0 8px rgba(18, 126, 162, 0.22);
+  }
+  50% {
+    opacity: 1;
+    text-shadow: 0 0 14px rgba(235, 186, 39, 0.45);
+  }
+}
+
+@keyframes ccBlink {
+  0%,
+  50% {
+    opacity: 1;
+  }
+  51%,
+  100% {
+    opacity: 0;
+  }
+}
