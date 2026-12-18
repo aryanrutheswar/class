@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import gsap from "gsap";
-import { Award, Image as ImageIcon, Plus, Search, Sparkles, Video } from "lucide-react";
+import { Plus, Search, Sparkles } from "lucide-react";
 import Avatar from "../components/Avatar";
 import CreatePostModal from "../components/CreatePostModal";
 import CreateStoryModal from "../components/CreateStoryModal";
@@ -106,74 +106,16 @@ export default function DashboardPage() {
   return (
     <Layout onCreateClick={() => setShowModal(true)}>
       <div className="max-w-[700px] mx-auto space-y-4 md:space-y-5">
-        {/* Post Composer Card (Reference Image) */}
-        <section className="cc-card cc-no-pop p-3.5 sm:p-4 rounded-2xl space-y-3">
-          <div className="flex items-center gap-3">
-            <Avatar name={user?.full_name || "You"} src={user?.avatar_url} size="md" highlight />
-            <button
-              type="button"
-              onClick={() => setShowModal(true)}
-              className="flex-1 text-left px-4 py-2.5 rounded-full text-xs sm:text-sm border cursor-pointer transition-colors hover:bg-[#E1F0F2]"
-              style={{
-                backgroundColor: "var(--surface-elevated)",
-                borderColor: "var(--border)",
-                color: "var(--text-secondary)",
-              }}
-            >
-              What&apos;s on your mind, {(user?.full_name || "Student").split(" ")[0]}?
-            </button>
-          </div>
-          <div
-            className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t"
-            style={{ borderColor: "var(--border-subtle)" }}
+        <div className="flex items-center justify-end">
+          <button
+            type="button"
+            onClick={() => setShowModal(true)}
+            className="cc-btn-accent px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <div className="flex items-center gap-1 sm:gap-2 flex-wrap">
-              <button
-                type="button"
-                onClick={() => setShowModal(true)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold hover:bg-[#F4FAFB] cursor-pointer"
-                style={{ color: "var(--text-primary)" }}
-              >
-                <ImageIcon size={15} style={{ color: "var(--brand-teal)" }} />
-                <span>Photo</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowModal(true)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold hover:bg-[#F4FAFB] cursor-pointer"
-                style={{ color: "var(--text-primary)" }}
-              >
-                <Video size={15} style={{ color: "var(--brand-teal)" }} />
-                <span>Video</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowModal(true)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold hover:bg-[#F4FAFB] cursor-pointer"
-                style={{ color: "var(--text-primary)" }}
-              >
-                <Award size={15} style={{ color: "var(--accent-color)" }} />
-                <span>Achievement</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowStoryModal(true)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold hover:bg-[#F4FAFB] cursor-pointer"
-                style={{ color: "var(--text-primary)" }}
-              >
-                <Plus size={15} style={{ color: "var(--brand-teal)" }} />
-                <span>Story</span>
-              </button>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowModal(true)}
-              className="cc-btn-accent px-4 py-1.5 rounded-xl text-xs font-bold cursor-pointer"
-            >
-              Post
-            </button>
-          </div>
-        </section>
+            <Plus size={15} strokeWidth={2.5} />
+            <span>Post</span>
+          </button>
+        </div>
 
         {/* Stories Cards Strip (Reference Image) */}
         <section className="space-y-2">
