@@ -580,3 +580,28 @@ MIT License, Copyright (c) OnlyCodeChannel (Amine Saradouni)
   75% { transform: scale(1.04); }
   100% { transform: scale(1); }
 }
+
+/* Animated Menu01 Icon */
+.cc-menu01 line {
+  transform-origin: center;
+  transition: transform 300ms ease-in-out, opacity 300ms ease-in-out;
+}
+
+.group:hover .cc-menu01-line1,
+.cc-menu01:hover .cc-menu01-line1,
+.cc-menu01-open .cc-menu01-line1 {
+  transform: translateY(7px) rotate(45deg);
+}
+
+.group:hover .cc-menu01-line2,
+.cc-menu01:hover .cc-menu01-line2,
+.cc-menu01-open .cc-menu01-line2 {
+  transform: scaleX(0);
+  opacity: 0;
+}
+
+.group:hover .cc-menu01-line3,
+.cc-menu01:hover .cc-menu01-line3,
+.cc-menu01-open .cc-menu01-line3 {
+  transform: translateY(-7px) rotate(-45deg);
+}

@@ -28,7 +28,7 @@ import {
 import ApolloLogo from "./ApolloLogo";
 import Avatar from "./Avatar";
 import BellRingIcon from "./BellRingIcon";
-import BookmarkCheckIcon from "./BookmarkCheckIcon";
+import Menu01Icon from "./Menu01Icon";
 import RightSidebar from "./RightSidebar";
 import StudentSearchBar from "./StudentSearchBar";
 
@@ -54,6 +54,7 @@ export default function Layout({
   const [unreadCount, setUnreadCount] = useState(0);
   const [unreadMsgCount, setUnreadMsgCount] = useState(0);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [myStats, setMyStats] = useState({
     posts_count: 0,
     followers_count: 0,
@@ -97,7 +98,7 @@ export default function Layout({
           });
         }
       })
-      .catch(() => {});
+      .catch(() => { });
     return () => {
       active = false;
     };
@@ -213,7 +214,7 @@ export default function Layout({
     { to: "/explore", label: "Explore", icon: Compass },
     { to: "/messages", label: "Messages", icon: MessageCircle, badge: unreadMsgCount },
     { to: "/notifications", label: "Notifications", icon: BellRingIcon, badge: unreadCount },
-    { to: "/bookmarks", label: "Bookmarks", icon: BookmarkCheckIcon },
+    { to: "/bookmarks", label: "Bookmarks", icon: Bookmark },
     { to: user ? `/profile/${user.username}` : "/", label: "Profile", icon: User },
   ];
 
@@ -222,7 +223,7 @@ export default function Layout({
     { to: "/explore", label: "Explore", icon: Compass },
     { to: "/messages", label: "Messages", icon: MessageCircle, badge: unreadMsgCount },
     { to: "/notifications", label: "Notifications", icon: BellRingIcon, badge: unreadCount },
-    { to: "/bookmarks", label: "Bookmarks", icon: BookmarkCheckIcon },
+    { to: "/bookmarks", label: "Bookmarks", icon: Bookmark },
     { to: "/explore?tab=communities", label: "Communities", icon: Users, exactFull: true },
     { to: user ? `/profile/${user.username}?tab=achievements` : "/", label: "Achievements", icon: Award, exactFull: true },
     { to: user ? `/profile/${user.username}` : "/", label: "Profile", icon: User, exactFull: true },
@@ -234,7 +235,7 @@ export default function Layout({
     { to: "/", label: "Home", icon: Home, end: true },
     { to: "/explore", label: "Explore", icon: Compass },
     { to: "/messages", label: "Messages", icon: MessageCircle, badge: unreadMsgCount },
-    { to: "/bookmarks", label: "Saved", icon: BookmarkCheckIcon },
+    { to: "/bookmarks", label: "Saved", icon: Bookmark },
     { to: user ? `/profile/${user.username}` : "/", label: "Profile", icon: User },
   ];
 
@@ -245,23 +246,37 @@ export default function Layout({
     >
       {/* Top White Navigation Bar */}
       <header
-        className={`${
-          hideMobileChrome || !isFeedPage ? "hidden md:block" : "block"
-        } sticky top-0 z-40 border-b pt-[env(safe-area-inset-top)] shadow-xs theme-transition`}
+        className={`${hideMobileChrome || !isFeedPage ? "hidden md:block" : "block"
+          } sticky top-0 z-40 border-b pt-[env(safe-area-inset-top)] shadow-xs theme-transition`}
         style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}
       >
         <div className="w-full px-3 sm:px-5 h-14 md:h-16 flex items-center justify-between gap-3">
           {/* Brand */}
-          <Link to="/" className="flex items-center gap-2.5 shrink-0">
-            <ApolloLogo className="h-8 md:h-9 w-auto border-0 px-0 py-0 rounded-lg" />
-            <span className="h-6 w-px bg-[#D5E7EB] hidden sm:inline-block" />
-            <span
-              className="font-display font-bold text-lg md:text-xl tracking-tight"
-              style={{ color: "var(--brand-teal)" }}
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              className="group md:hidden w-9 h-9 rounded-full flex items-center justify-center border cursor-pointer"
+              style={{
+                backgroundColor: "var(--surface-elevated)",
+                borderColor: "var(--border)",
+                color: "var(--brand-teal)",
+              }}
+              aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
             >
-              ClassConnect
-            </span>
-          </Link>
+              <Menu01Icon size={18} isOpen={mobileMenuOpen} />
+            </button>
+            <Link to="/" className="flex items-center gap-2.5 shrink-0">
+              <ApolloLogo className="h-8 md:h-9 w-auto border-0 px-0 py-0 rounded-lg" />
+              <span className="h-6 w-px bg-[#D5E7EB] hidden sm:inline-block" />
+              <span
+                className="font-display font-bold text-lg md:text-xl tracking-tight"
+                style={{ color: "var(--brand-teal)" }}
+              >
+                ClassConnect
+              </span>
+            </Link>
+          </div>
 
           {/* Center Desktop Navigation Pills */}
           <nav className="hidden lg:flex items-center gap-1">
@@ -273,8 +288,7 @@ export default function Layout({
                   to={item.to}
                   end={item.end}
                   className={({ isActive }) =>
-                    `group relative flex items-center gap-2 px-3.5 py-2 rounded-full text-sm font-semibold transition-all ${
-                      isActive ? "shadow-xs" : "hover:opacity-90"
+                    `group relative flex items-center gap-2 px-3.5 py-2 rounded-full text-sm font-semibold transition-all ${isActive ? "shadow-xs" : "hover:opacity-90"
                     }`
                   }
                   style={({ isActive }) => ({
@@ -432,6 +446,42 @@ export default function Layout({
             )}
           </div>
         </div>
+        {mobileMenuOpen && (
+          <div
+            className="md:hidden border-t px-3 py-2.5 space-y-1 shadow-lg"
+            style={{
+              backgroundColor: "var(--surface)",
+              borderColor: "var(--border)",
+            }}
+          >
+            {sideNavItems.map((item) => {
+              const Icon = item.icon;
+              return (
+                <NavLink
+                  key={`mob-drawer-${item.label}`}
+                  to={item.to}
+                  end={item.end}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold"
+                  style={({ isActive }) => ({
+                    backgroundColor: isActive ? "var(--accent-soft)" : "transparent",
+                    color: isActive ? "var(--text-primary)" : "var(--text-secondary)",
+                  })}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Icon size={16} style={{ color: "var(--brand-teal)" }} />
+                    <span>{item.label}</span>
+                  </span>
+                  {item.badge > 0 && (
+                    <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">
+                      {item.badge > 99 ? "99+" : item.badge}
+                    </span>
+                  )}
+                </NavLink>
+              );
+            })}
+          </div>
+        )}
       </header>
 
       {/* Main Workspace Grid */}
@@ -513,9 +563,8 @@ export default function Layout({
                         : item.to === "/explore"
                           ? location.pathname === "/explore" && !location.search
                           : isActive;
-                      return `group relative flex items-center justify-center lg:justify-between px-2.5 lg:px-3 py-2.5 rounded-xl text-xs lg:text-sm font-semibold transition-all ${
-                        active ? "shadow-xs" : "hover:opacity-90"
-                      }`;
+                      return `group relative flex items-center justify-center lg:justify-between px-2.5 lg:px-3 py-2.5 rounded-xl text-xs lg:text-sm font-semibold transition-all ${active ? "shadow-xs" : "hover:opacity-90"
+                        }`;
                     }}
                     style={({ isActive }) => {
                       const active = item.exactFull
