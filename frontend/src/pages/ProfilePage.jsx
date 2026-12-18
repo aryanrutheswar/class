@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
+  Award,
   Ban,
   Bookmark,
   Camera,
@@ -66,6 +67,9 @@ function normalizeWebsiteInput(raw) {
 
 export default function ProfilePage() {
   const { username } = useParams();
+  const [searchParams] = useSearchParams();
+  const isAchievementsView = searchParams.get("tab") === "achievements";
+  const [achFilter, setAchFilter] = useState("All");
   const { user, refreshMe, logout } = useAuth();
   const navigate = useNavigate();
 
@@ -564,6 +568,60 @@ export default function ProfilePage() {
           </div>
         ) : profile ? (
           <>
+            {isAchievementsView ? (
+              <div className="cc-card p-4 md:p-5 rounded-2xl flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div
+                    className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+                    style={{
+                      backgroundColor: "var(--accent-soft)",
+                      color: "var(--brand-teal)",
+                    }}
+                  >
+                    <Award size={20} />
+                  </div>
+                  <div>
+                    <h1 className="font-display font-bold text-lg md:text-xl">
+                      Achievements &amp; Certifications
+                    </h1>
+                    <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                      All posts and certifications shared by {profile.full_name}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {["All", "Achievement", "Certification", "Project", "Hackathon"].map((cat) => {
+                    const active = achFilter === cat;
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setAchFilter(cat)}
+                        className="px-3 py-1.5 rounded-full text-xs font-semibold cursor-pointer border transition-colors"
+                        style={{
+                          backgroundColor: active ? "var(--accent-color)" : "var(--surface-elevated)",
+                          color: active ? "var(--accent-fg)" : "var(--text-secondary)",
+                          borderColor: active ? "var(--accent-border)" : "var(--border)",
+                        }}
+                      >
+                        {cat}
+                      </button>
+                    );
+                  })}
+                  {(profile.is_self || profile.id === user?.id) && (
+                    <button
+                      type="button"
+                      onClick={() => setShowCreate(true)}
+                      className="cc-btn-accent px-3.5 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Plus size={14} />
+                      <span>Post</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <>
             {/* Mobile Profile Header (Reference Phone 5) */}
             <section className="md:hidden space-y-4">
               <div className="flex items-center justify-between">
@@ -1216,9 +1274,12 @@ export default function ProfilePage() {
                 </div>
               </form>
             )}
+              </>
+            )}
 
             {/* Reference Image 3 Profile Tabs */}
             <section className="space-y-5">
+              {!isAchievementsView && (
               <div
                 className="max-md:border-b md:border-t grid grid-cols-2 md:flex items-center justify-center md:gap-8"
                 style={{ borderColor: "var(--border)" }}
@@ -1259,9 +1320,14 @@ export default function ProfilePage() {
                   </button>
                 )}
               </div>
+              )}
 
-              {activeTab === "posts" ? (
-                posts.length === 0 ? (
+              {(isAchievementsView || activeTab === "posts") ? (
+                (() => {
+                  const visiblePosts = isAchievementsView && achFilter !== "All"
+                    ? posts.filter((p) => (p.category || "").toLowerCase() === achFilter.toLowerCase())
+                    : posts;
+                  return visiblePosts.length === 0 ? (
                   <div
                     className="cc-card p-6 md:p-8 rounded-2xl text-center space-y-3"
                     style={{ color: "var(--text-secondary)" }}
@@ -1285,7 +1351,7 @@ export default function ProfilePage() {
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 md:gap-4">
-                    {posts.map((post) => (
+                    {visiblePosts.map((post) => (
                       <PostCard
                         key={post.id}
                         post={post}
@@ -1300,7 +1366,8 @@ export default function ProfilePage() {
                       />
                     ))}
                   </div>
-                )
+                );
+                })()
               ) : savedPosts.length === 0 ? (
                 <div
                   className="cc-card p-4 md:p-8 rounded-2xl text-center text-sm"
