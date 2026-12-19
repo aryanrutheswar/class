@@ -54,13 +54,13 @@ function normalizeWebsiteInput(raw) {
   try {
     parsed = new URL(withScheme);
   } catch {
-    throw new Error("Please enter a valid website URL (e.g. https://example.com).");
+    throw new Error("Please enter a valid website URL.");
   }
   if (!["http:", "https:"].includes(parsed.protocol) || !parsed.hostname) {
-    throw new Error("Please enter a valid website URL (e.g. https://example.com).");
+    throw new Error("Please enter a valid website URL.");
   }
   if (parsed.hostname !== "localhost" && !parsed.hostname.includes(".")) {
-    throw new Error("Please enter a valid domain name (e.g. https://example.com).");
+    throw new Error("Please enter a valid domain name.");
   }
   return withScheme;
 }
@@ -1187,7 +1187,7 @@ export default function ProfilePage() {
                         onChange={(e) =>
                           setForm((p) => ({ ...p, website_url: e.target.value }))
                         }
-                        placeholder="https://github.com/username or example.com"
+                        placeholder="Website URL"
                         className="cc-input w-full pl-9 pr-3.5 py-2 text-sm"
                       />
                     </div>

@@ -85,5 +85,17 @@ def ensure_batch_features_schema(bind: Engine) -> None:
                         "ALTER TABLE posts ADD COLUMN community_id INT NULL, ADD INDEX ix_posts_community_id (community_id), ADD CONSTRAINT fk_posts_community_id FOREIGN KEY (community_id) REFERENCES communities(id) ON DELETE SET NULL"
                     )
                 )
+
+            # Remove previously seeded example communities if any remain
+            for slug in (
+                "cyber-security-club",
+                "tech-and-innovation",
+                "apollo-developers",
+                "research-and-hackathons",
+            ):
+                conn.execute(
+                    text("DELETE FROM communities WHERE created_by IS NULL AND slug = :slug"),
+                    {"slug": slug},
+                )
     except Exception as exc:
         logger.warning("Non-fatal schema sync warning: %s", exc)
