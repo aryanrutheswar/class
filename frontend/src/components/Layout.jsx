@@ -518,12 +518,14 @@ export default function Layout({
       <div className="flex-1 w-full flex min-w-0">
         {/* Left Teal-Blue Sidebar (Expanded or Compact Icon Rail) */}
         <aside
-          className={`hidden md:flex shrink-0 flex-col justify-between gap-4 overflow-hidden transition-[width,padding] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-            sidebarOpen ? "md:w-20 lg:w-64 p-3 lg:p-4" : "md:w-20 p-3"
+          className={`hidden md:flex shrink-0 flex-col justify-between gap-3 overflow-hidden transition-[width,padding] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            sidebarOpen
+              ? "md:w-20 lg:w-64 pt-2 px-3 pb-3 lg:pt-2.5 lg:px-4 lg:pb-4"
+              : "md:w-20 pt-2 px-3 pb-3"
           }`}
           style={{ backgroundColor: "var(--brand-teal)" }}
         >
-          <div className="space-y-3.5 sticky top-20">
+          <div className="space-y-2.5 sticky top-16">
             <div className={`flex ${sidebarOpen ? "justify-end" : "justify-center"}`}>
               <button
                 type="button"
