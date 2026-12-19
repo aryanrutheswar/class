@@ -330,3 +330,7 @@ class NotificationResponse(BaseModel):
     is_read: bool
     created_at: datetime
     actor: UserSummary
+
+
+class DeleteAccountRequest(BaseModel):
+    password: str = Field(..., min_length=1, max_length=128)

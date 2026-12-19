@@ -13,7 +13,7 @@ from app.schemas import (
     UserSummary,
 )
 from app.routers.users import get_blocked_user_ids
-from app.security import get_verified_user
+from app.security import get_verified_user, has_account_status_column
 from app.storage import (
     get_s3_bucket,
     get_s3_client,
@@ -101,16 +101,19 @@ def list_active_stories(
         if row[0] not in blocked_ids
     ]
     visible_authors = list(set(followed_ids + [current_user.id]))
-    rows = (
+    stories_q = (
         db.query(Story)
         .options(joinedload(Story.author), joinedload(Story.media_asset))
         .filter(
             Story.author_id.in_(visible_authors),
             Story.expires_at > now,
         )
-        .order_by(Story.created_at.asc(), Story.id.asc())
-        .all()
     )
+    if has_account_status_column(db):
+        stories_q = stories_q.filter(
+            Story.author.has(User.account_status == "active")
+        )
+    rows = stories_q.order_by(Story.created_at.asc(), Story.id.asc()).all()
 
     grouped: Dict[int, List[Story]] = defaultdict(list)
     for row in rows:
@@ -142,7 +145,11 @@ def list_user_stories(
     db: Session = Depends(get_db),
 ):
     target = db.query(User).filter(User.username == username.strip().lower()).first()
-    if not target:
+    if not target or (
+        target.id != current_user.id
+        and has_account_status_column(db)
+        and (getattr(target, "account_status", "active") or "active") != "active"
+    ):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Student not found"
         )

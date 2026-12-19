@@ -1,12 +1,30 @@
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import case, func, or_
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import Follow, Notification, Post, User, UserBlock
-from app.schemas import ProfileUpdateRequest, PublicProfileResponse, UserSummary
-from app.security import get_verified_user
+from app.models import Follow, MediaAsset, Notification, Post, User, UserBlock
+from app.schemas import (
+    DeleteAccountRequest,
+    ProfileUpdateRequest,
+    PublicProfileResponse,
+    UserSummary,
+)
+from app.security import (
+    get_current_user,
+    get_verified_user,
+    has_account_status_column,
+    verify_password,
+)
+from app.storage import (
+    get_s3_bucket,
+    get_s3_client,
+    resolve_storage_backend,
+    safe_local_path,
+    supabase_delete_object,
+)
 
 router = APIRouter(prefix="/api/users", tags=["users"])
 
@@ -35,6 +53,8 @@ def list_students(
             User.full_name.ilike(like),
         ),
     )
+    if has_account_status_column(db):
+        query = query.filter(User.account_status == "active")
     exact_rank = case(
         (func.lower(User.username) == cleaned_lower, 0),
         (func.lower(User.full_name) == cleaned_lower, 1),
@@ -82,13 +102,12 @@ def list_connections(
     ]
     if not following_ids:
         return []
-    return (
-        db.query(User)
-        .filter(User.id.in_(following_ids), User.is_verified.is_(True))
-        .order_by(User.full_name.asc())
-        .limit(20)
-        .all()
+    conn_q = db.query(User).filter(
+        User.id.in_(following_ids), User.is_verified.is_(True)
     )
+    if has_account_status_column(db):
+        conn_q = conn_q.filter(User.account_status == "active")
+    return conn_q.order_by(User.full_name.asc()).limit(20).all()
 
 
 @router.get("/blocked", response_model=List[UserSummary])
@@ -150,6 +169,67 @@ def update_my_profile(
     return current_user
 
 
+def _delete_asset_storage_best_effort(asset: MediaAsset) -> None:
+    backend = resolve_storage_backend()
+    try:
+        if backend == "supabase":
+            supabase_delete_object(asset.storage_key)
+        elif backend == "s3":
+            get_s3_client().delete_object(Bucket=get_s3_bucket(), Key=asset.storage_key)
+        else:
+            local_file = safe_local_path(asset.storage_key)
+            if local_file.exists():
+                local_file.unlink()
+    except Exception:
+        pass
+
+
+@router.post("/me/deactivate")
+def deactivate_my_account(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not has_account_status_column(db):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Account deactivation is not available on this database schema.",
+        )
+    current_user.account_status = "deactivated"
+    db.commit()
+    return {"deactivated": True, "account_status": "deactivated"}
+
+
+@router.post("/me/delete")
+def delete_my_account(
+    payload: DeleteAccountRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not verify_password(payload.password, current_user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Incorrect password. Please enter your current password to permanently delete your account.",
+        )
+
+    user_assets = (
+        db.query(MediaAsset).filter(MediaAsset.uploader_id == current_user.id).all()
+    )
+    for asset in user_assets:
+        _delete_asset_storage_best_effort(asset)
+
+    try:
+        db.delete(current_user)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Account cannot be deleted because it is referenced by protected audit records.",
+        )
+
+    return {"deleted": True}
+
+
 @router.get("/{username}", response_model=PublicProfileResponse)
 def get_profile(
     username: str,
@@ -159,7 +239,11 @@ def get_profile(
     target = (
         db.query(User).filter(User.username == username.strip().lower()).first()
     )
-    if not target:
+    if not target or (
+        target.id != current_user.id
+        and has_account_status_column(db)
+        and (getattr(target, "account_status", "active") or "active") != "active"
+    ):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Student not found"
         )
@@ -216,7 +300,11 @@ def list_followers(
     db: Session = Depends(get_db),
 ):
     target = db.query(User).filter(User.username == username.strip().lower()).first()
-    if not target:
+    if not target or (
+        target.id != current_user.id
+        and has_account_status_column(db)
+        and (getattr(target, "account_status", "active") or "active") != "active"
+    ):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Student not found"
         )
@@ -225,6 +313,8 @@ def list_followers(
         .join(Follow, Follow.follower_id == User.id)
         .filter(Follow.following_id == target.id, User.is_verified.is_(True))
     )
+    if has_account_status_column(db):
+        base_q = base_q.filter(User.account_status == "active")
     cleaned = (q or "").strip().lstrip("@")
     if cleaned:
         like = f"%{cleaned}%"
@@ -250,7 +340,11 @@ def list_following(
     db: Session = Depends(get_db),
 ):
     target = db.query(User).filter(User.username == username.strip().lower()).first()
-    if not target:
+    if not target or (
+        target.id != current_user.id
+        and has_account_status_column(db)
+        and (getattr(target, "account_status", "active") or "active") != "active"
+    ):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Student not found"
         )
@@ -259,6 +353,8 @@ def list_following(
         .join(Follow, Follow.following_id == User.id)
         .filter(Follow.follower_id == target.id, User.is_verified.is_(True))
     )
+    if has_account_status_column(db):
+        base_q = base_q.filter(User.account_status == "active")
     cleaned = (q or "").strip().lstrip("@")
     if cleaned:
         like = f"%{cleaned}%"

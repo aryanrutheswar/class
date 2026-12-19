@@ -58,8 +58,8 @@ export default function AppearanceSettingsPage() {
       markOnboardingDoneInUser(saved);
       setFeedback(
         normalized === "dark"
-          ? "Dark theme applied across ClassConnect."
-          : "Default theme applied across ClassConnect."
+          ? "Dark theme applied across UniCrew."
+          : "Default theme applied across UniCrew."
       );
     } catch (err) {
       setError(err.message || "Could not apply theme.");
@@ -237,7 +237,7 @@ export default function AppearanceSettingsPage() {
               themeMode={themeMode}
               studentName={user?.full_name || "Student"}
               studentHandle={user?.username || "student"}
-              studentMajor={user?.major || "ClassConnect Member"}
+              studentMajor={user?.major || "UniCrew Member"}
             />
           </aside>
         </div>

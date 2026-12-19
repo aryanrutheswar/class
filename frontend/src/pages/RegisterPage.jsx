@@ -68,7 +68,7 @@ export default function RegisterPage() {
               Student Registration
             </span>
             <h1 className="font-display font-bold text-2xl sm:text-3xl tracking-tight">
-              Join ClassConnect
+              Join UniCrew
             </h1>
             <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
               Connect with peers, share achievements, and collaborate in real time

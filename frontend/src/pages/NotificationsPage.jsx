@@ -82,17 +82,16 @@ export default function NotificationsPage() {
             You&apos;re all caught up!
           </div>
         ) : (
-          <div className="cc-card rounded-2xl overflow-hidden divide-y" style={{ borderColor: "var(--border)" }}>
+          <div className="space-y-2.5">
             {items.map((n) => (
               <div
                 key={n.id}
                 onClick={() => !n.is_read && markRead(n.id)}
-                className="p-3.5 md:p-4 min-h-[56px] flex items-center justify-between gap-3 cursor-pointer transition-colors"
+                className="cc-card rounded-2xl p-3.5 md:p-4 min-h-[56px] flex items-center justify-between gap-3 cursor-pointer transition-colors"
                 style={{
                   backgroundColor: n.is_read
-                    ? "transparent"
+                    ? undefined
                     : "var(--accent-soft)",
-                  borderColor: "var(--border)",
                 }}
               >
                 <div className="flex items-center gap-3 min-w-0">

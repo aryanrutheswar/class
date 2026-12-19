@@ -74,7 +74,7 @@ export default function LoginPage() {
               Sign In
             </span>
             <h1 className="font-display font-bold text-2xl sm:text-3xl tracking-tight">
-              Welcome back to ClassConnect
+              Welcome back to UniCrew
             </h1>
             <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
               Sign in with your student email or username
@@ -180,7 +180,7 @@ export default function LoginPage() {
             className="text-center text-xs pt-2"
             style={{ color: "var(--text-secondary)" }}
           >
-            New to ClassConnect?{" "}
+            New to UniCrew?{" "}
             <Link
               to="/register"
               className="font-semibold hover:underline"

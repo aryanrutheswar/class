@@ -118,7 +118,7 @@ export default function OnboardingPage() {
               Welcome{user ? `, ${user.full_name.split(" ")[0]}` : ""}
             </span>
             <h1 className="font-display font-extrabold text-3xl sm:text-4xl tracking-tight">
-              Make ClassConnect <em className="cc-editorial-em">yours.</em>
+              Make UniCrew <em className="cc-editorial-em">yours.</em>
             </h1>
             <p className="text-sm sm:text-base" style={{ color: "var(--text-secondary)" }}>
               Customize your experience. You can change these preferences anytime in
@@ -246,7 +246,7 @@ export default function OnboardingPage() {
                       Step 4 – Finish Setup
                     </div>
                     <h2 className="font-display font-bold text-xl">
-                      Your personalized ClassConnect is ready
+                      Your personalized UniCrew is ready
                     </h2>
                     <p
                       className="text-xs sm:text-sm mt-1"
@@ -353,7 +353,7 @@ export default function OnboardingPage() {
                   </>
                 ) : (
                   <>
-                    <span>Continue to ClassConnect</span>
+                    <span>Continue to UniCrew</span>
                     <ArrowRight size={16} className="cc-pill-arrow" />
                   </>
                 )}

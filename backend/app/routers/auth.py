@@ -189,11 +189,14 @@ def microsoft_callback(
             db.add(user)
             db.flush()
 
-    if getattr(user, "account_status", "active") == "suspended":
+    acct_status = getattr(user, "account_status", "active") or "active"
+    if acct_status == "suspended":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Your account has been suspended. Contact a university administrator.",
         )
+    if acct_status == "deactivated":
+        user.account_status = "active"
 
     user.last_login_at = utcnow()
     db.commit()
@@ -366,11 +369,14 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
         )
 
     if _has_0003_schema(db):
-        if getattr(user, "account_status", "active") == "suspended":
+        acct_status = getattr(user, "account_status", "active") or "active"
+        if acct_status == "suspended":
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Your account has been suspended. Contact a university administrator.",
             )
+        if acct_status == "deactivated":
+            user.account_status = "active"
         user.last_login_at = utcnow()
     if not user.is_verified:
         user.is_verified = True

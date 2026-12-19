@@ -78,77 +78,70 @@ export default function SettingsPage() {
           </Link>
         )}
 
-        {/* Settings List */}
-        <div className="cc-card rounded-2xl overflow-hidden divide-y" style={{ borderColor: "var(--border)" }}>
-          <Link
-            to={user ? `/profile/${user.username}` : "/"}
-            className="p-4 min-h-[56px] flex items-center justify-between gap-3 transition-colors"
-            style={{ borderColor: "var(--border)" }}
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <div
-                className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
-                style={{
-                  backgroundColor: "var(--accent-soft)",
-                  color: "var(--accent-ink)",
-                }}
-              >
-                <User size={17} />
-              </div>
-              <div className="min-w-0">
-                <div className="text-sm font-semibold">Account Settings</div>
-                <div className="text-xs truncate" style={{ color: "var(--text-secondary)" }}>
-                  Edit name, bio, major, university, and graduation year
-                </div>
+        {/* Settings Cards */}
+        <Link
+          to="/settings/account"
+          className="cc-card p-4 min-h-[56px] rounded-2xl flex items-center justify-between gap-3 transition-colors"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div
+              className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+              style={{
+                backgroundColor: "var(--accent-soft)",
+                color: "var(--accent-ink)",
+              }}
+            >
+              <User size={17} />
+            </div>
+            <div className="min-w-0">
+              <div className="text-sm font-semibold">Account Settings</div>
+              <div className="text-xs truncate" style={{ color: "var(--text-secondary)" }}>
+                Manage blocked accounts, deactivate temporarily, or delete account
               </div>
             </div>
-            <ChevronRight size={17} style={{ color: "var(--text-muted)" }} />
-          </Link>
+          </div>
+          <ChevronRight size={17} style={{ color: "var(--text-muted)" }} />
+        </Link>
 
-          <Link
-            to="/saved"
-            className="group w-full p-4 min-h-[56px] flex items-center justify-between gap-3 text-left transition-colors"
-            style={{ borderColor: "var(--border)" }}
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <div
-                className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
-                style={{
-                  backgroundColor: "var(--accent-soft)",
-                  color: "var(--accent-ink)",
-                }}
-              >
-                <SaveIcon size={17} />
-              </div>
-              <div className="min-w-0">
-                <div className="text-sm font-semibold">Saved</div>
-                <div className="text-xs truncate" style={{ color: "var(--text-secondary)" }}>
-                  View all posts you saved to your account
-                </div>
+        <Link
+          to="/saved"
+          className="cc-card group w-full p-4 min-h-[56px] rounded-2xl flex items-center justify-between gap-3 text-left transition-colors"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div
+              className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+              style={{
+                backgroundColor: "var(--accent-soft)",
+                color: "var(--accent-ink)",
+              }}
+            >
+              <SaveIcon size={17} />
+            </div>
+            <div className="min-w-0">
+              <div className="text-sm font-semibold">Saved</div>
+              <div className="text-xs truncate" style={{ color: "var(--text-secondary)" }}>
+                View all posts you saved to your account
               </div>
             </div>
-            <ChevronRight size={17} style={{ color: "var(--text-muted)" }} />
-          </Link>
+          </div>
+          <ChevronRight size={17} style={{ color: "var(--text-muted)" }} />
+        </Link>
 
-          <div
-            className="p-4 min-h-[56px] flex items-center justify-between gap-3"
-            style={{ borderColor: "var(--border)" }}
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <div
-                className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
-                style={{
-                  backgroundColor: "var(--accent-soft)",
-                  color: "var(--accent-ink)",
-                }}
-              >
-                <Shield size={17} />
-              </div>
-              <div className="min-w-0">
-                <div className="text-sm font-semibold">Privacy & Security</div>
-                <div className="text-xs" style={{ color: "var(--text-secondary)" }}>
-                  Private chat media is restricted to conversation members via signed JWT auth.
-                </div>
+        <div className="cc-card p-4 min-h-[56px] rounded-2xl flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div
+              className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+              style={{
+                backgroundColor: "var(--accent-soft)",
+                color: "var(--accent-ink)",
+              }}
+            >
+              <Shield size={17} />
+            </div>
+            <div className="min-w-0">
+              <div className="text-sm font-semibold">Privacy & Security</div>
+              <div className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                Private chat media is restricted to conversation members via signed JWT auth.
               </div>
             </div>
           </div>
@@ -211,7 +204,7 @@ export default function SettingsPage() {
             alt="Logout"
             className="w-7 h-7 rounded-full object-cover shrink-0"
           />
-          <span>Log out of ClassConnect</span>
+          <span>Log out of UniCrew</span>
         </button>
       </div>
     </Layout>

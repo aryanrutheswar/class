@@ -575,6 +575,9 @@ def test_stories_followers_and_avatar_auth_me(client: TestClient):
     assert len(user_stories) == 3
 
     # Force all s1 stories to be expired (>24h ago) in DB
+    from app.database import SessionLocal
+    from app.models import User
+
     db = SessionLocal()
     try:
         for row in db.query(Story).filter(Story.author_id == s1["user"]["id"]).all():
@@ -838,6 +841,115 @@ def test_pytest_isolated_from_dev_and_prod_db():
     assert engine.url.database == "classconnect_test"
     assert "test" in (engine.url.database or "").lower()
     assert get_settings().auto_create_schema is True
+
+
+def test_account_deactivate_and_permanent_delete(client):
+    suffix = uuid.uuid4().hex[:8]
+    password = "StrongPassword123!"
+    reg = client.post(
+        "/api/auth/register",
+        json={
+            "username": f"acct_{suffix}",
+            "email": f"acct_{suffix}@apollo.edu",
+            "password": password,
+            "full_name": f"Acct User {suffix}",
+        },
+    )
+    assert reg.status_code == 201
+    token = reg.json()["access_token"]
+    user_id = reg.json()["user"]["id"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # Register a second user to verify visibility
+    viewer_reg = client.post(
+        "/api/auth/register",
+        json={
+            "username": f"view_{suffix}",
+            "email": f"view_{suffix}@apollo.edu",
+            "password": password,
+            "full_name": f"Viewer {suffix}",
+        },
+    )
+    assert viewer_reg.status_code == 201
+    viewer_headers = {"Authorization": f"Bearer {viewer_reg.json()['access_token']}"}
+
+    # Create a post as acct
+    post_res = client.post(
+        "/api/posts",
+        json={
+            "title": f"Visible Title {suffix}",
+            "content": f"Visible post {suffix}",
+            "category": "Project",
+        },
+        headers=headers,
+    )
+    assert post_res.status_code == 201
+    post_id = post_res.json()["id"]
+
+    # 1. Temporary deactivation hides user & their posts, and blocks old token until next login
+    deact = client.post("/api/users/me/deactivate", headers=headers)
+    assert deact.status_code == 200
+    assert deact.json()["account_status"] == "deactivated"
+
+    me_while_deact = client.get("/api/auth/me", headers=headers)
+    assert me_while_deact.status_code == 403
+
+    # Hidden from search, profile, and feed for other users
+    assert client.get(f"/api/users?q=acct_{suffix}", headers=viewer_headers).json() == []
+    assert client.get(f"/api/users/acct_{suffix}", headers=viewer_headers).status_code == 404
+    feed_ids_hidden = [p["id"] for p in client.get("/api/posts", headers=viewer_headers).json()]
+    assert post_id not in feed_ids_hidden
+
+    # Logging back in reactivates the account and restores visibility
+    relogin = client.post(
+        "/api/auth/login",
+        json={"identifier": f"acct_{suffix}@apollo.edu", "password": password},
+    )
+    assert relogin.status_code == 200
+    assert relogin.json()["user"]["account_status"] == "active"
+    new_headers = {"Authorization": f"Bearer {relogin.json()['access_token']}"}
+
+    assert client.get(f"/api/users/acct_{suffix}", headers=viewer_headers).status_code == 200
+    feed_ids_visible = [p["id"] for p in client.get("/api/posts", headers=viewer_headers).json()]
+    assert post_id in feed_ids_visible
+
+    # 2. Permanent deletion rejects wrong password
+    wrong_del = client.post(
+        "/api/users/me/delete",
+        json={"password": "WrongPassword999!"},
+        headers=new_headers,
+    )
+    assert wrong_del.status_code == 400
+
+    # User still exists after wrong password
+    assert client.get("/api/auth/me", headers=new_headers).status_code == 200
+
+    # 3. Permanent deletion succeeds with correct password & removes DB row
+    good_del = client.post(
+        "/api/users/me/delete",
+        json={"password": password},
+        headers=new_headers,
+    )
+    assert good_del.status_code == 200
+    assert good_del.json()["deleted"] is True
+
+    # Token and login no longer work, and user row is gone from DB
+    assert client.get("/api/auth/me", headers=new_headers).status_code == 401
+    assert (
+        client.post(
+            "/api/auth/login",
+            json={"identifier": f"acct_{suffix}@apollo.edu", "password": password},
+        ).status_code
+        == 401
+    )
+    from app.database import SessionLocal
+    from app.models import User
+
+    db = SessionLocal()
+    try:
+        assert db.query(User).filter(User.id == user_id).first() is None
+    finally:
+        db.close()
 
 
 

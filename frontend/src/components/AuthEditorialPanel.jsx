@@ -59,7 +59,7 @@ export default function AuthEditorialPanel({ mode = "login" }) {
 
       <div className="relative z-10 flex items-center justify-between gap-4">
         <ApolloLogo className="h-11" />
-        <span className="cc-label-line auth-hero-tag">ClassConnect</span>
+        <span className="cc-label-line auth-hero-tag">UniCrew</span>
       </div>
 
       <div className="relative z-10 space-y-5 my-auto py-8">

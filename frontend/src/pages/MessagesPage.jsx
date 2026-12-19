@@ -6,10 +6,13 @@ import {
   ArrowLeft,
   Camera,
   Check,
+  CheckCheck,
   Download,
   Image as ImageIcon,
   Loader2,
+  MessageCircle,
   Mic,
+  MoreVertical,
   Pause,
   Play,
   Plus,
@@ -86,6 +89,39 @@ function VoiceBubble({ message, isMine }) {
   );
 }
 
+function parseUtcDate(iso) {
+  if (!iso) return null;
+  const normalized = iso.endsWith("Z") || iso.includes("+") ? iso : `${iso}Z`;
+  const d = new Date(normalized);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function formatDateLabel(iso) {
+  const d = parseUtcDate(iso);
+  if (!d) return "";
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const target = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const diffDays = Math.round((today - target) / 86400000);
+  if (diffDays === 0) return "Today";
+  if (diffDays === 1) return "Yesterday";
+  return d.toLocaleDateString([], { month: "short", day: "numeric", year: d.getFullYear() !== now.getFullYear() ? "numeric" : undefined });
+}
+
+function formatConvTime(iso) {
+  const d = parseUtcDate(iso);
+  if (!d) return "";
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const target = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const diffDays = Math.round((today - target) / 86400000);
+  if (diffDays === 0) {
+    return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  }
+  if (diffDays === 1) return "Yesterday";
+  return d.toLocaleDateString([], { month: "short", day: "numeric" });
+}
+
 const MessageItem = React.memo(function MessageItem({
   m,
   isMine,
@@ -95,111 +131,134 @@ const MessageItem = React.memo(function MessageItem({
 }) {
   const isSending = m._status === "sending";
   const isFailed = m._status === "failed";
-  const timeLabel = new Date(
-    m.created_at.endsWith("Z") ? m.created_at : `${m.created_at}Z`
-  ).toLocaleTimeString([], {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const parsedDate = parseUtcDate(m.created_at);
+  const timeLabel = parsedDate
+    ? parsedDate.toLocaleTimeString([], {
+        hour: "numeric",
+        minute: "2-digit",
+      })
+    : "";
 
   return (
     <div className={`flex flex-col ${isMine ? "items-end" : "items-start"}`}>
-      {!isMine && isGroup && (
-        <span
-          className="text-[11px] mb-1 px-1"
-          style={{ color: "var(--text-secondary)" }}
-        >
-          {m.sender?.full_name}
-        </span>
-      )}
       <div
-        className="max-w-[80%] sm:max-w-[70%] px-3.5 py-2.5 rounded-2xl text-sm transition-opacity"
-        style={{
-          backgroundColor: isMine
-            ? "var(--accent-color)"
-            : "var(--surface-elevated)",
-          color: isMine ? "var(--accent-fg)" : "var(--text-primary)",
-          border: isFailed
-            ? "1px solid #f43f5e"
-            : isMine
-            ? "none"
-            : "1px solid var(--border)",
-          opacity: isSending ? 0.72 : 1,
-        }}
+        className={`flex items-end gap-2 max-w-[85%] sm:max-w-[74%] ${
+          isMine ? "flex-row-reverse" : "flex-row"
+        }`}
       >
-        {m.message_type === "voice" ? (
-          <VoiceBubble message={m} isMine={isMine} />
-        ) : (
-          <div className="space-y-2">
-            {Array.isArray(m.media) && m.media.length > 0 && (
+        {!isMine && (
+          <div className="shrink-0 mb-0.5">
+            <Avatar
+              name={m.sender?.full_name || "Student"}
+              src={m.sender?.avatar_url}
+              size="xs"
+            />
+          </div>
+        )}
+
+        <div className="flex flex-col min-w-0">
+          {!isMine && isGroup && m.sender?.full_name && (
+            <span
+              className="text-[11px] font-medium mb-1 px-1"
+              style={{ color: "var(--brand-teal)" }}
+            >
+              {m.sender.full_name}
+            </span>
+          )}
+          <div
+            className={`px-3.5 py-2.5 rounded-2xl text-sm shadow-xs transition-opacity ${
+              isMine ? "rounded-br-sm" : "rounded-bl-sm"
+            }`}
+            style={{
+              backgroundColor: isMine
+                ? "var(--brand-teal)"
+                : "var(--surface)",
+              color: isMine ? "#FFFFFF" : "var(--text-primary)",
+              border: isFailed
+                ? "1px solid #f43f5e"
+                : isMine
+                ? "none"
+                : "1px solid var(--border)",
+              opacity: isSending ? 0.78 : 1,
+            }}
+          >
+            {m.message_type === "voice" ? (
+              <VoiceBubble message={m} isMine={isMine} />
+            ) : (
               <div className="space-y-2">
-                {m.media.map((asset) =>
-                  asset.media_type === "image" ? (
-                    <div key={asset.id} className="relative group">
-                      <img
-                        src={withMediaToken(asset.url)}
-                        alt={asset.original_filename}
-                        onClick={() => onOpenImage(asset)}
-                        className="max-h-64 w-full rounded-xl object-cover cursor-pointer"
-                      />
-                      <a
-                        href={withMediaToken(asset.download_url)}
-                        download={asset.original_filename}
-                        title="Download image"
-                        aria-label="Download image"
-                        className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-black/65 text-white opacity-90 hover:opacity-100"
-                      >
-                        <Download size={13} />
-                      </a>
-                    </div>
-                  ) : (
-                    <div key={asset.id} className="space-y-1">
-                      <video
-                        src={withMediaToken(asset.url)}
-                        controls
-                        muted
-                        playsInline
-                        preload="metadata"
-                        className="max-h-64 w-full rounded-xl bg-black"
-                      />
-                      <a
-                        href={withMediaToken(asset.download_url)}
-                        download={asset.original_filename}
-                        className="inline-flex items-center gap-1 text-[11px] opacity-80 hover:opacity-100 underline"
-                      >
-                        <Download size={11} />
-                        Download video
-                      </a>
-                    </div>
-                  )
+                {Array.isArray(m.media) && m.media.length > 0 && (
+                  <div className="space-y-2">
+                    {m.media.map((asset) =>
+                      asset.media_type === "image" ? (
+                        <div key={asset.id} className="relative group">
+                          <img
+                            src={withMediaToken(asset.url)}
+                            alt={asset.original_filename}
+                            onClick={() => onOpenImage(asset)}
+                            className="max-h-64 w-full rounded-xl object-cover cursor-pointer"
+                          />
+                          <a
+                            href={withMediaToken(asset.download_url)}
+                            download={asset.original_filename}
+                            title="Download image"
+                            aria-label="Download image"
+                            className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-black/65 text-white opacity-90 hover:opacity-100"
+                          >
+                            <Download size={13} />
+                          </a>
+                        </div>
+                      ) : (
+                        <div key={asset.id} className="space-y-1">
+                          <video
+                            src={withMediaToken(asset.url)}
+                            controls
+                            muted
+                            playsInline
+                            preload="metadata"
+                            className="max-h-64 w-full rounded-xl bg-black"
+                          />
+                          <a
+                            href={withMediaToken(asset.download_url)}
+                            download={asset.original_filename}
+                            className="inline-flex items-center gap-1 text-[11px] opacity-80 hover:opacity-100 underline"
+                          >
+                            <Download size={11} />
+                            Download video
+                          </a>
+                        </div>
+                      )
+                    )}
+                  </div>
+                )}
+                {m.content && (
+                  <p className="whitespace-pre-wrap break-words leading-relaxed">
+                    {m.content}
+                  </p>
                 )}
               </div>
             )}
-            {m.content && (
-              <p className="whitespace-pre-wrap break-words">{m.content}</p>
-            )}
+
+            <div
+              className="mt-1 flex items-center justify-end gap-1 text-[10px]"
+              style={{
+                color: isMine
+                  ? "rgba(255, 255, 255, 0.85)"
+                  : "var(--text-muted)",
+              }}
+            >
+              <span>{timeLabel}</span>
+              {isMine && isSending && (
+                <Loader2 size={10} className="animate-spin" />
+              )}
+              {isMine && !isSending && !isFailed && m.id > 0 && (
+                <span className="inline-flex items-center" title="Sent">
+                  <CheckCheck size={12} />
+                </span>
+              )}
+            </div>
           </div>
-        )}
+        </div>
       </div>
-
-      <div className="mt-1 px-1 inline-flex items-center gap-1.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-        <span>{timeLabel}</span>
-        {isMine && !isSending && !isFailed && m.id > 0 && (
-          <span className="inline-flex items-center gap-0.5" title="Sent">
-            <Check size={10} />
-          </span>
-        )}
-      </div>
-
-      {isMine && isSending && (
-        <span
-          className="mt-0.5 inline-flex items-center gap-1 text-[10px]"
-          style={{ color: "var(--text-muted)" }}
-        >
-          <Loader2 size={10} className="animate-spin" />
-          Sending...
-        </span>
-      )}
 
       {isMine && isFailed && (
         <div className="mt-1 inline-flex items-center gap-2 text-[11px] text-rose-500">
@@ -868,9 +927,9 @@ export default function MessagesPage() {
   return (
     <Layout showRightSidebar={false} hideMobileChrome={mobileShowChat}>
       <div
-        className={`cc-card cc-no-pop overflow-hidden grid grid-cols-1 md:grid-cols-12 md:h-[calc(100vh-9.5rem)] md:min-h-[520px] ${
+        className={`grid grid-cols-1 md:grid-cols-12 md:gap-4 md:h-[calc(100vh-6.75rem)] md:min-h-[540px] ${
           mobileShowChat
-            ? "max-md:fixed max-md:inset-0 max-md:z-[60] max-md:rounded-none max-md:border-0 max-md:h-dvh"
+            ? "max-md:fixed max-md:inset-0 max-md:z-[60] max-md:h-dvh"
             : "max-md:h-[calc(100dvh-10.5rem)] max-md:min-h-[420px]"
         }`}
       >
@@ -878,19 +937,27 @@ export default function MessagesPage() {
         <aside
           className={`${
             mobileShowChat ? "hidden md:flex" : "flex"
-          } md:col-span-4 md:border-r flex-col min-h-0`}
-          style={{ borderColor: "var(--border)" }}
+          } cc-card cc-no-pop overflow-hidden md:col-span-4 flex-col min-h-0`}
         >
           <div
-            className="p-3.5 md:p-4 border-b space-y-2.5"
+            className="p-3.5 md:p-4 border-b space-y-3"
             style={{ borderColor: "var(--border)" }}
           >
-            <div className="flex items-center justify-between">
-              <h1 className="font-display font-bold text-base md:text-base">Messages</h1>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <MessageCircle
+                  size={18}
+                  className="shrink-0"
+                  style={{ color: "var(--brand-teal)" }}
+                />
+                <h1 className="font-display font-bold text-base truncate">
+                  Messages
+                </h1>
+              </div>
               <button
                 type="button"
                 onClick={openNewChatModal}
-                className="cc-btn-accent px-3 py-1.5 max-md:min-h-[38px] rounded-full text-xs font-semibold flex items-center gap-1 cursor-pointer shrink-0"
+                className="cc-btn-accent px-3 py-1.5 max-md:min-h-[38px] rounded-full text-xs font-semibold flex items-center gap-1 cursor-pointer shrink-0 shadow-xs"
               >
                 <Plus size={14} />
                 <span>New Chat</span>
@@ -900,7 +967,7 @@ export default function MessagesPage() {
             <div className="relative">
               <Search
                 size={14}
-                className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
                 style={{ color: "var(--text-muted)" }}
               />
               <input
@@ -908,22 +975,52 @@ export default function MessagesPage() {
                 value={convSearch}
                 onChange={(e) => setConvSearch(e.target.value)}
                 placeholder="Search conversations..."
-                className="cc-input w-full pl-8 pr-3 py-1.5 text-xs rounded-full"
+                className="cc-input w-full pl-9 pr-3 py-2 text-xs rounded-full"
               />
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto divide-y" style={{ borderColor: "var(--border)" }}>
+          <div
+            data-lenis-prevent
+            className="flex-1 overflow-y-auto divide-y"
+            style={{ borderColor: "var(--border)" }}
+          >
             {filteredConversations.length === 0 ? (
-              <div className="p-6 text-center text-xs" style={{ color: "var(--text-secondary)" }}>
-                {conversations.length === 0
-                  ? "No conversations yet. Start a direct or group chat!"
-                  : "No matching conversations."}
+              <div
+                className="p-6 text-center flex flex-col items-center justify-center gap-3 h-full"
+                style={{ color: "var(--text-secondary)" }}
+              >
+                <div
+                  className="w-12 h-12 rounded-2xl flex items-center justify-center"
+                  style={{
+                    backgroundColor: "var(--surface-elevated)",
+                    color: "var(--brand-teal)",
+                  }}
+                >
+                  <MessageCircle size={22} />
+                </div>
+                <p className="text-xs max-w-[200px]">
+                  {conversations.length === 0
+                    ? "No conversations yet. Start a direct or group chat!"
+                    : "No matching conversations."}
+                </p>
+                {conversations.length === 0 && (
+                  <button
+                    type="button"
+                    onClick={openNewChatModal}
+                    className="cc-btn-accent px-4 py-2 rounded-full text-xs font-semibold cursor-pointer"
+                  >
+                    Start Conversation
+                  </button>
+                )}
               </div>
             ) : (
               filteredConversations.map((conv) => {
                 const active = conv.id === activeId;
                 const unread = unreadCounts[conv.id] || 0;
+                const convTime = formatConvTime(
+                  conv.last_message?.created_at || conv.updated_at || conv.created_at
+                );
                 return (
                   <button
                     key={conv.id}
@@ -933,10 +1030,10 @@ export default function MessagesPage() {
                       setMobileShowChat(true);
                       setSearchParams({ conv: String(conv.id) });
                     }}
-                    className="w-full p-3.5 text-left flex items-center gap-3 cursor-pointer transition-colors max-md:min-h-[60px]"
+                    className="w-full px-3.5 py-3 text-left flex items-center gap-3 cursor-pointer transition-colors max-md:min-h-[64px]"
                     style={{
                       backgroundColor: active
-                        ? "var(--accent-soft)"
+                        ? "var(--surface-elevated)"
                         : "transparent",
                       borderColor: "var(--border)",
                     }}
@@ -947,48 +1044,62 @@ export default function MessagesPage() {
                       size="sm"
                       highlight={active}
                     />
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-0 flex-1 space-y-0.5">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-semibold truncate">
-                          {getConversationTitle(conv)}
-                        </span>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          {unread > 0 && (
-                            <span
-                              className="px-1.5 py-0.5 rounded-full text-[10px] font-bold"
-                              style={{
-                                backgroundColor: "var(--accent-color)",
-                                color: "var(--accent-fg)",
-                              }}
-                            >
-                              {unread}
-                            </span>
-                          )}
+                        <span className="text-sm font-semibold truncate flex items-center gap-1.5">
+                          <span className="truncate">
+                            {getConversationTitle(conv)}
+                          </span>
                           {conv.is_group && (
                             <Users
                               size={12}
-                              style={{ color: "var(--accent-ink)" }}
+                              className="shrink-0"
+                              style={{ color: "var(--brand-teal)" }}
                             />
                           )}
-                        </div>
+                        </span>
+                        {convTime && (
+                          <span
+                            className="text-[11px] shrink-0"
+                            style={{ color: "var(--text-muted)" }}
+                          >
+                            {convTime}
+                          </span>
+                        )}
                       </div>
-                      <p
-                        className="text-xs truncate"
-                        style={{
-                          color: unread > 0 ? "var(--text-primary)" : "var(--text-secondary)",
-                          fontWeight: unread > 0 ? 600 : 400,
-                        }}
-                      >
-                        {conv.last_message
-                          ? conv.last_message.message_type === "voice"
-                            ? "Voice message"
-                            : conv.last_message.message_type === "image"
-                            ? "Photo"
-                            : conv.last_message.message_type === "video"
-                            ? "Video"
-                            : conv.last_message.content
-                          : `${conv.members.length} members`}
-                      </p>
+                      <div className="flex items-center justify-between gap-2">
+                        <p
+                          className="text-xs truncate"
+                          style={{
+                            color:
+                              unread > 0
+                                ? "var(--text-primary)"
+                                : "var(--text-secondary)",
+                            fontWeight: unread > 0 ? 600 : 400,
+                          }}
+                        >
+                          {conv.last_message
+                            ? conv.last_message.message_type === "voice"
+                              ? "Voice message"
+                              : conv.last_message.message_type === "image"
+                              ? "Photo"
+                              : conv.last_message.message_type === "video"
+                              ? "Video"
+                              : conv.last_message.content
+                            : `${conv.members.length} members`}
+                        </p>
+                        {unread > 0 && (
+                          <span
+                            className="min-w-[18px] h-[18px] px-1.5 rounded-full text-[10px] font-bold inline-flex items-center justify-center shrink-0"
+                            style={{
+                              backgroundColor: "var(--brand-teal)",
+                              color: "#FFFFFF",
+                            }}
+                          >
+                            {unread}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </button>
                 );
@@ -1001,27 +1112,56 @@ export default function MessagesPage() {
         <section
           className={`${
             mobileShowChat ? "flex" : "hidden md:flex"
-          } md:col-span-8 flex-col min-h-0 relative`}
+          } cc-card cc-no-pop overflow-hidden md:col-span-8 flex-col min-h-0 relative ${
+            mobileShowChat ? "max-md:rounded-none max-md:border-0" : ""
+          }`}
         >
           {!activeConversation ? (
             <div
-              className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-3"
-              style={{ color: "var(--text-secondary)" }}
+              className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-4"
+              style={{
+                color: "var(--text-secondary)",
+                backgroundColor: "var(--surface-elevated)",
+              }}
             >
-              <p className="text-sm">Select a conversation or start a new chat.</p>
+              <div
+                className="w-16 h-16 rounded-2xl flex items-center justify-center shadow-xs"
+                style={{
+                  backgroundColor: "var(--surface)",
+                  color: "var(--brand-teal)",
+                  border: "1px solid var(--border)",
+                }}
+              >
+                <MessageCircle size={30} />
+              </div>
+              <div className="space-y-1">
+                <h2
+                  className="font-display font-bold text-lg"
+                  style={{ color: "var(--text-primary)" }}
+                >
+                  Your conversations start here
+                </h2>
+                <p className="text-xs max-w-xs mx-auto">
+                  Select a student or group from the left, or start a new UniCrew chat.
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={openNewChatModal}
-                className="cc-btn-accent px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer"
+                className="cc-btn-accent px-5 py-2.5 rounded-full text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-xs"
               >
-                Start Conversation
+                <Plus size={14} />
+                <span>New Chat</span>
               </button>
             </div>
           ) : (
             <>
               <div
-                className="p-3 md:p-4 max-md:pt-[calc(0.75rem+env(safe-area-inset-top))] border-b flex items-center justify-between gap-2"
-                style={{ borderColor: "var(--border)" }}
+                className="p-3 md:px-5 md:py-3.5 max-md:pt-[calc(0.75rem+env(safe-area-inset-top))] border-b flex items-center justify-between gap-2"
+                style={{
+                  borderColor: "var(--border)",
+                  backgroundColor: "var(--surface)",
+                }}
               >
                 <div className="flex items-center gap-2.5 md:gap-3 min-w-0">
                   <button
@@ -1052,7 +1192,10 @@ export default function MessagesPage() {
                       style={{ color: "var(--text-secondary)" }}
                     >
                       {Object.keys(typingUsers).length > 0 ? (
-                        <span style={{ color: "var(--accent-ink)" }}>
+                        <span
+                          className="font-medium"
+                          style={{ color: "var(--brand-teal)" }}
+                        >
                           Typing...
                         </span>
                       ) : activeConversation.is_group ? (
@@ -1065,27 +1208,59 @@ export default function MessagesPage() {
                     </div>
                   </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={openNewChatModal}
+                  title="New conversation"
+                  aria-label="Conversation options"
+                  className="w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-colors hover:opacity-80"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  <MoreVertical size={17} />
+                </button>
               </div>
 
               <div
                 ref={scrollBoxRef}
                 onScroll={handleScrollMessages}
                 data-lenis-prevent
-                className="flex-1 overflow-y-auto p-4 space-y-3"
+                className="flex-1 overflow-y-auto p-4 md:p-5 space-y-3"
+                style={{ backgroundColor: "var(--surface-elevated)" }}
               >
-                {messages.map((m) => (
-                  <MessageItem
-                    key={m.id}
-                    m={m}
-                    isMine={m.sender_id === user?.id}
-                    isGroup={activeConversation.is_group}
-                    onOpenImage={(asset) => {
-                      setLightboxItems([asset]);
-                      setLightboxOpen(true);
-                    }}
-                    onRetry={handleRetryMessage}
-                  />
-                ))}
+                {messages.map((m, idx) => {
+                  const currentDay = formatDateLabel(m.created_at);
+                  const prevDay =
+                    idx > 0 ? formatDateLabel(messages[idx - 1].created_at) : "";
+                  const showDateDivider = currentDay && currentDay !== prevDay;
+                  return (
+                    <React.Fragment key={m.id}>
+                      {showDateDivider && (
+                        <div className="flex justify-center my-2">
+                          <span
+                            className="px-3 py-1 rounded-full text-[11px] font-medium shadow-xs"
+                            style={{
+                              backgroundColor: "var(--surface)",
+                              color: "var(--text-secondary)",
+                              border: "1px solid var(--border)",
+                            }}
+                          >
+                            {currentDay}
+                          </span>
+                        </div>
+                      )}
+                      <MessageItem
+                        m={m}
+                        isMine={m.sender_id === user?.id}
+                        isGroup={activeConversation.is_group}
+                        onOpenImage={(asset) => {
+                          setLightboxItems([asset]);
+                          setLightboxOpen(true);
+                        }}
+                        onRetry={handleRetryMessage}
+                      />
+                    </React.Fragment>
+                  );
+                })}
                 <div ref={endRef} />
               </div>
 
@@ -1322,12 +1497,18 @@ export default function MessagesPage() {
                   </button>
                 )}
 
-                <input
-                  type="text"
+                <textarea
+                  rows={1}
                   value={text}
                   onChange={(e) => handleTyping(e.target.value)}
-                  placeholder="Write a message..."
-                  className="cc-input flex-1 min-w-0 px-3 md:px-3.5 py-2 md:py-2.5 text-sm rounded-full"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      handleSendText(e);
+                    }
+                  }}
+                  placeholder="Type a message..."
+                  className="cc-input flex-1 min-w-0 px-3.5 py-2 md:py-2.5 text-sm rounded-2xl resize-none max-h-28 overflow-y-auto leading-snug"
                 />
 
                 <button
@@ -1350,16 +1531,14 @@ export default function MessagesPage() {
                 <button
                   type="submit"
                   disabled={(!text.trim() && !pendingMedia) || uploadingMedia}
-                  className="cc-btn-accent px-3 md:px-4 py-2 md:py-2.5 max-md:min-h-[40px] rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
+                  aria-label="Send message"
+                  className="cc-btn-accent w-10 h-10 rounded-full text-xs font-semibold flex items-center justify-center cursor-pointer disabled:opacity-50 shrink-0 shadow-xs"
                 >
                   {uploadingMedia ? (
-                    <Loader2 size={14} className="animate-spin" />
+                    <Loader2 size={15} className="animate-spin" />
                   ) : (
-                    <Send size={14} />
+                    <Send size={15} />
                   )}
-                  <span className="hidden sm:inline">
-                    {uploadingMedia ? `${uploadProgress}%` : "Send"}
-                  </span>
                 </button>
               </form>
             </>

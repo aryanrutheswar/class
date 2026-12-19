@@ -13,6 +13,7 @@ import MicrosoftCallbackPage from "./pages/MicrosoftCallbackPage";
 import NotificationsPage from "./pages/NotificationsPage";
 import ProfilePage from "./pages/ProfilePage";
 import RegisterPage from "./pages/RegisterPage";
+import AccountSettingsPage from "./pages/AccountSettingsPage";
 import SettingsPage from "./pages/SettingsPage";
 import AppearanceSettingsPage from "./pages/AppearanceSettingsPage";
 import AdminPanelPage from "./pages/AdminPanelPage";
@@ -23,7 +24,7 @@ function FullscreenLoader() {
       className="min-h-screen flex items-center justify-center theme-transition"
       style={{ backgroundColor: "var(--background)", color: "var(--text-primary)" }}
     >
-      <LiquidLoader label="Loading ClassConnect" />
+      <LiquidLoader label="Loading UniCrew" />
     </div>
   );
 }
@@ -144,6 +145,14 @@ export default function App() {
               element={
                 <ProtectedRoute>
                   <SettingsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/settings/account"
+              element={
+                <ProtectedRoute>
+                  <AccountSettingsPage />
                 </ProtectedRoute>
               }
             />

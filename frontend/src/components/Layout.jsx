@@ -1,22 +1,15 @@
 import React, { useEffect, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
-  Award,
-  Bell,
-  Bookmark,
   ChevronDown,
-  Compass,
   GraduationCap,
-  Home,
   LogOut,
-  MessageCircle,
   Moon,
   Plus,
   Settings,
   ShieldCheck,
   Sun,
   User,
-  Users,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
@@ -28,7 +21,18 @@ import {
 import ApolloLogo from "./ApolloLogo";
 import Avatar from "./Avatar";
 import BellRingIcon from "./BellRingIcon";
+import BookmarkCheckIcon from "./BookmarkCheckIcon";
 import Menu01Icon from "./Menu01Icon";
+import {
+  AwardNavIcon,
+  ChatNavIcon,
+  CompassNavIcon,
+  GearNavIcon,
+  HomeNavIcon,
+  ShieldNavIcon,
+  UserNavIcon,
+  UsersNavIcon,
+} from "./NavAnimatedIcons";
 import RightSidebar from "./RightSidebar";
 import StudentSearchBar from "./StudentSearchBar";
 
@@ -229,33 +233,33 @@ export default function Layout({
   };
 
   const topNavItems = [
-    { to: "/", label: "Home", icon: Home, end: true },
-    { to: "/explore", label: "Explore", icon: Compass },
-    { to: "/messages", label: "Messages", icon: MessageCircle, badge: unreadMsgCount },
+    { to: "/", label: "Home", icon: HomeNavIcon, end: true },
+    { to: "/explore", label: "Explore", icon: CompassNavIcon },
+    { to: "/messages", label: "Messages", icon: ChatNavIcon, badge: unreadMsgCount },
     { to: "/notifications", label: "Notifications", icon: BellRingIcon, badge: unreadCount },
-    { to: "/bookmarks", label: "Bookmarks", icon: Bookmark },
-    { to: user ? `/profile/${user.username}` : "/", label: "Profile", icon: User },
+    { to: "/bookmarks", label: "Bookmarks", icon: BookmarkCheckIcon },
+    { to: user ? `/profile/${user.username}` : "/", label: "Profile", icon: UserNavIcon },
   ];
 
   const sideNavItems = [
-    { to: "/", label: "Dashboard", icon: Home, end: true },
-    { to: "/explore", label: "Explore", icon: Compass },
-    { to: "/messages", label: "Messages", icon: MessageCircle, badge: unreadMsgCount },
+    { to: "/", label: "Dashboard", icon: HomeNavIcon, end: true },
+    { to: "/explore", label: "Explore", icon: CompassNavIcon },
+    { to: "/messages", label: "Messages", icon: ChatNavIcon, badge: unreadMsgCount },
     { to: "/notifications", label: "Notifications", icon: BellRingIcon, badge: unreadCount },
-    { to: "/bookmarks", label: "Bookmarks", icon: Bookmark },
-    { to: "/explore?tab=communities", label: "Communities", icon: Users, exactFull: true },
-    { to: user ? `/profile/${user.username}?tab=achievements` : "/", label: "Achievements", icon: Award, exactFull: true },
-    { to: user ? `/profile/${user.username}` : "/", label: "Profile", icon: User, exactFull: true },
-    { to: "/settings", label: "Settings", icon: Settings },
-    ...(hasAdminAccess ? [{ to: "/admin", label: "Admin Panel", icon: ShieldCheck }] : []),
+    { to: "/bookmarks", label: "Bookmarks", icon: BookmarkCheckIcon },
+    { to: "/explore?tab=communities", label: "Communities", icon: UsersNavIcon, exactFull: true },
+    { to: user ? `/profile/${user.username}?tab=achievements` : "/", label: "Achievements", icon: AwardNavIcon, exactFull: true },
+    { to: user ? `/profile/${user.username}` : "/", label: "Profile", icon: UserNavIcon, exactFull: true },
+    { to: "/settings", label: "Settings", icon: GearNavIcon },
+    ...(hasAdminAccess ? [{ to: "/admin", label: "Admin Panel", icon: ShieldNavIcon }] : []),
   ];
 
   const mobileNavItems = [
-    { to: "/", label: "Home", icon: Home, end: true },
-    { to: "/explore", label: "Explore", icon: Compass },
-    { to: "/messages", label: "Messages", icon: MessageCircle, badge: unreadMsgCount },
-    { to: "/bookmarks", label: "Saved", icon: Bookmark },
-    { to: user ? `/profile/${user.username}` : "/", label: "Profile", icon: User },
+    { to: "/", label: "Home", icon: HomeNavIcon, end: true },
+    { to: "/explore", label: "Explore", icon: CompassNavIcon },
+    { to: "/messages", label: "Messages", icon: ChatNavIcon, badge: unreadMsgCount },
+    { to: "/bookmarks", label: "Saved", icon: BookmarkCheckIcon },
+    { to: user ? `/profile/${user.username}` : "/", label: "Profile", icon: UserNavIcon },
   ];
 
   return (
@@ -293,7 +297,7 @@ export default function Layout({
                 className="font-display font-bold text-lg md:text-xl tracking-tight"
                 style={{ color: "var(--brand-teal)" }}
               >
-                ClassConnect
+                UniCrew
               </span>
             </Link>
           </div>
@@ -319,7 +323,7 @@ export default function Layout({
                       : "1px solid transparent",
                   })}
                 >
-                  <Icon size={16} strokeWidth={2.1} />
+                  <Icon size={16} strokeWidth={2.1} className={`cc-nav-icon ${item.iconClass || ""}`} />
                   <span>{item.label}</span>
                   {item.badge > 0 && (
                     <span className="ml-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">
@@ -615,7 +619,7 @@ export default function Layout({
                     }}
                   >
                     <span className="flex items-center gap-2.5 min-w-0">
-                      <Icon size={17} style={{ color: "var(--brand-teal)" }} className="shrink-0" />
+                      <Icon size={17} style={{ color: "var(--brand-teal)" }} className={`shrink-0 cc-nav-icon ${item.iconClass || ""}`} />
                       {sidebarOpen && (
                         <span className="hidden lg:inline truncate">{item.label}</span>
                       )}
@@ -647,7 +651,7 @@ export default function Layout({
                   Build. Connect. Grow.
                 </div>
                 <div className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                  Together at Apollo
+                  Together at UniCrew
                 </div>
               </div>
               <Link

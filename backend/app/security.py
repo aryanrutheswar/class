@@ -6,6 +6,7 @@ import bcrypt
 import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
+from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.orm import Session, joinedload
 
 from app.config import get_settings
@@ -75,6 +76,18 @@ def ensure_user_preferences(db: Session, user_id: int) -> UserPreference:
     return prefs
 
 
+_account_status_col_cache: dict[int, bool] = {}
+
+
+def has_account_status_column(db: Session) -> bool:
+    bind = db.get_bind()
+    key = id(bind)
+    if key not in _account_status_col_cache:
+        user_cols = {c["name"] for c in sa_inspect(bind).get_columns("users")}
+        _account_status_col_cache[key] = "account_status" in user_cols
+    return _account_status_col_cache[key]
+
+
 def get_current_user(
     token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)
 ) -> User:
@@ -95,6 +108,18 @@ def get_current_user(
     )
     if user is None:
         raise credentials_exc
+    if has_account_status_column(db):
+        acct_status = getattr(user, "account_status", "active") or "active"
+        if acct_status == "deactivated":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Your account is deactivated. Log in again to reactivate it.",
+            )
+        if acct_status == "suspended":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Your account has been suspended. Contact a university administrator.",
+            )
     if user.preferences is None:
         user.preferences = ensure_user_preferences(db, user.id)
     return user

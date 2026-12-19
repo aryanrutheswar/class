@@ -25,7 +25,7 @@ from app.schemas import (
     UserSummary,
 )
 from app.routers.users import get_blocked_user_ids
-from app.security import get_verified_user
+from app.security import get_verified_user, has_account_status_column
 from app.storage import serialize_media_asset
 
 router = APIRouter(prefix="/api/posts", tags=["posts"])
@@ -89,7 +89,16 @@ def list_posts(
         target = db.query(User).filter(User.username == username.strip().lower()).first()
         if not target:
             return []
+        if (
+            target.id != current_user.id
+            and has_account_status_column(db)
+            and (getattr(target, "account_status", "active") or "active") != "active"
+        ):
+            return []
         query = query.filter(Post.author_id == target.id)
+
+    if has_account_status_column(db):
+        query = query.filter(Post.author.has(User.account_status == "active"))
 
     blocked_ids = get_blocked_user_ids(db, current_user.id)
     if blocked_ids:
@@ -292,13 +301,16 @@ def list_comments(
     current_user: User = Depends(get_verified_user),
     db: Session = Depends(get_db),
 ):
-    comments = (
+    comments_q = (
         db.query(Comment)
         .options(joinedload(Comment.author))
         .filter(Comment.post_id == post_id)
-        .order_by(Comment.created_at.asc())
-        .all()
     )
+    if has_account_status_column(db):
+        comments_q = comments_q.filter(
+            Comment.author.has(User.account_status == "active")
+        )
+    comments = comments_q.order_by(Comment.created_at.asc()).all()
     return [
         CommentResponse(
             id=c.id,

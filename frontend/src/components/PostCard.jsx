@@ -1,19 +1,24 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import {
   Award,
   Bookmark,
   Check,
+  Copy,
   Heart,
+  Loader2,
   MessageSquare,
+  Search,
   Send,
   Share2,
   Trash2,
+  Users,
+  X,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { apiFetch, withMediaToken } from "../utils/api";
 import Avatar from "./Avatar";
-import BookmarkCheckIcon from "./BookmarkCheckIcon";
 import MediaLightbox from "./MediaLightbox";
 
 export default function PostCard({ post, onUpdated, onDeleted }) {
@@ -24,6 +29,15 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
   const [commentText, setCommentText] = useState("");
   const [submittingComment, setSubmittingComment] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [sharedSent, setSharedSent] = useState(false);
+  const [showShareModal, setShowShareModal] = useState(false);
+  const [shareConversations, setShareConversations] = useState([]);
+  const [loadingShareConvs, setLoadingShareConvs] = useState(false);
+  const [shareSearch, setShareSearch] = useState("");
+  const [selectedConvIds, setSelectedConvIds] = useState([]);
+  const [shareNote, setShareNote] = useState("");
+  const [sendingShare, setSendingShare] = useState(false);
+  const [shareError, setShareError] = useState("");
   const [lightboxIndex, setLightboxIndex] = useState(null);
   const [brokenMediaIds, setBrokenMediaIds] = useState({});
 
@@ -88,7 +102,140 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
     if (onDeleted) onDeleted(post.id);
   };
 
-  const handleShare = async () => {
+  const getConvDisplay = (conv) => {
+    if (conv._isConnection) {
+      return {
+        title: conv.full_name || "Student",
+        subtitle: conv.username ? `@${conv.username}` : "",
+        avatar: conv.avatar_url || "",
+      };
+    }
+    if (conv.is_group) {
+      return {
+        title: conv.name || "Group Chat",
+        subtitle: `${conv.members?.length || 0} members`,
+        avatar: "",
+      };
+    }
+    const other = conv.members?.find((m) => m.id !== user?.id);
+    return {
+      title: other?.full_name || "Direct Message",
+      subtitle: other?.username ? `@${other.username}` : "",
+      avatar: other?.avatar_url || "",
+    };
+  };
+
+  const filteredShareConvs = useMemo(() => {
+    const q = shareSearch.trim().toLowerCase();
+    if (!q) return shareConversations;
+    return shareConversations.filter((conv) => {
+      const { title, subtitle } = getConvDisplay(conv);
+      return (
+        title.toLowerCase().includes(q) || subtitle.toLowerCase().includes(q)
+      );
+    });
+  }, [shareConversations, shareSearch, user?.id]);
+
+  const handleOpenShare = async () => {
+    setShowShareModal(true);
+    setShareSearch("");
+    setSelectedConvIds([]);
+    setShareNote("");
+    setShareError("");
+    setLoadingShareConvs(true);
+    try {
+      const [convList, connList] = await Promise.all([
+        apiFetch("/api/conversations"),
+        apiFetch("/api/users/connections").catch(() => []),
+      ]);
+      const validConvs = (Array.isArray(convList) ? convList : []).filter(
+        (c) =>
+          c.is_group || c.members?.some((m) => m.id !== user?.id)
+      );
+      const dmUserIds = new Set();
+      validConvs.forEach((c) => {
+        if (!c.is_group) {
+          c.members?.forEach((m) => {
+            if (m.id !== user?.id) dmUserIds.add(m.id);
+          });
+        }
+      });
+      const extraConnections = (Array.isArray(connList) ? connList : [])
+        .filter((u) => u.id !== user?.id && !dmUserIds.has(u.id))
+        .map((u) => ({
+          ...u,
+          id: `user-${u.id}`,
+          _userId: u.id,
+          _isConnection: true,
+        }));
+      setShareConversations([...validConvs, ...extraConnections]);
+    } catch (err) {
+      setShareError(err?.message || "Could not load your chats.");
+    } finally {
+      setLoadingShareConvs(false);
+    }
+  };
+
+  const toggleSelectConv = (convId) => {
+    setSelectedConvIds((prev) =>
+      prev.includes(convId)
+        ? prev.filter((id) => id !== convId)
+        : [...prev, convId]
+    );
+  };
+
+  const handleSendShareToDm = async () => {
+    if (selectedConvIds.length === 0 || sendingShare) return;
+    setSendingShare(true);
+    setShareError("");
+    const profileUrl = `${window.location.origin}/profile/${post.author.username}`;
+    const postSnippet = [
+      post.title ? `📌 ${post.title}` : null,
+      post.content ? post.content.slice(0, 240) : null,
+      `Shared post by ${post.author.full_name} (@${post.author.username})`,
+      profileUrl,
+    ]
+      .filter(Boolean)
+      .join("\n");
+    const finalContent = shareNote.trim()
+      ? `${shareNote.trim()}\n\n${postSnippet}`
+      : postSnippet;
+
+    try {
+      await Promise.all(
+        selectedConvIds.map(async (selectedId) => {
+          const item = shareConversations.find((c) => c.id === selectedId);
+          let targetConvId = selectedId;
+          if (item?._isConnection) {
+            const created = await apiFetch("/api/conversations", {
+              method: "POST",
+              body: JSON.stringify({
+                member_ids: [item._userId],
+                is_group: false,
+              }),
+            });
+            targetConvId = created.id;
+          }
+          return apiFetch(`/api/conversations/${targetConvId}/messages`, {
+            method: "POST",
+            body: JSON.stringify({
+              content: finalContent,
+              message_type: "text",
+            }),
+          });
+        })
+      );
+      setShowShareModal(false);
+      setSharedSent(true);
+      setTimeout(() => setSharedSent(false), 2000);
+    } catch (err) {
+      setShareError(err?.message || "Failed to send post to DM.");
+    } finally {
+      setSendingShare(false);
+    }
+  };
+
+  const handleCopyLink = async () => {
     const url = `${window.location.origin}/profile/${post.author.username}`;
     try {
       await navigator.clipboard.writeText(url);
@@ -160,7 +307,7 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
               }}
               aria-label={post.bookmarked_by_me ? "Saved post" : "Save post"}
             >
-              <BookmarkCheckIcon
+              <Bookmark
                 size={13}
                 fill={post.bookmarked_by_me ? "currentColor" : "none"}
               />
@@ -272,14 +419,14 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
             </button>
             <button
               type="button"
-              onClick={handleShare}
+              onClick={handleOpenShare}
               className="inline-flex items-center gap-1 text-xs font-semibold cursor-pointer py-1"
               style={{
-                color: copied ? "var(--accent-ink)" : "var(--text-secondary)",
+                color: sharedSent ? "var(--accent-ink)" : "var(--text-secondary)",
               }}
               aria-label="Share post"
             >
-              {copied ? <Check size={15} /> : <Share2 size={15} />}
+              {sharedSent ? <Check size={15} /> : <Share2 size={15} />}
             </button>
           </div>
           <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
@@ -382,9 +529,8 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
             <div className="space-y-2.5">
               {visibleImages.length > 0 && (
                 <div
-                  className={`grid gap-2 ${
-                    visibleImages.length === 1 ? "grid-cols-1" : "grid-cols-2"
-                  }`}
+                  className={`grid gap-2 ${visibleImages.length === 1 ? "grid-cols-1" : "grid-cols-2"
+                    }`}
                 >
                   {visibleImages.map((img, idx) => {
                     const showMore = idx === 3 && extraCount > 0;
@@ -394,11 +540,10 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
                         key={img.id}
                         type="button"
                         onClick={() => setLightboxIndex(idx)}
-                        className={`relative rounded-2xl overflow-hidden border cursor-pointer group ${
-                          visibleImages.length === 1
+                        className={`relative rounded-2xl overflow-hidden border cursor-pointer group ${visibleImages.length === 1
                             ? "max-h-[460px]"
                             : "aspect-square"
-                        }`}
+                          }`}
                         style={{
                           borderColor: "var(--border)",
                           backgroundColor: "var(--surface-elevated)",
@@ -528,16 +673,16 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
 
           <button
             type="button"
-            onClick={handleShare}
+            onClick={handleOpenShare}
             className="px-2.5 py-1.5 max-md:min-h-[40px] rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
             style={{
-              color: copied ? "var(--accent-ink)" : "var(--text-secondary)",
+              color: sharedSent ? "var(--accent-ink)" : "var(--text-secondary)",
             }}
-            aria-label="Copy profile link"
-            title="Copy link"
+            aria-label="Share post to DM"
+            title="Share to DM"
           >
-            {copied ? <Check size={16} /> : <Share2 size={16} />}
-            {copied && <span>Copied</span>}
+            {sharedSent ? <Check size={16} /> : <Share2 size={16} />}
+            {sharedSent && <span>Sent</span>}
           </button>
         </div>
 
@@ -555,7 +700,7 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
           }}
           aria-label="Bookmark post"
         >
-          <BookmarkCheckIcon
+          <Bookmark
             size={17}
             fill={post.bookmarked_by_me ? "currentColor" : "none"}
           />
@@ -638,6 +783,205 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
           </form>
         </div>
       )}
+
+      {/* Share to DM Modal */}
+      {showShareModal &&
+        createPortal(
+          <div className="fixed inset-0 z-[80] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="cc-card cc-no-pop w-full max-w-md p-5 space-y-4 max-h-[85vh] flex flex-col">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Share2 size={17} style={{ color: "var(--brand-teal)" }} />
+                <h2 className="font-display font-bold text-base">
+                  Share to DM
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowShareModal(false)}
+                className="p-1.5 rounded-lg cursor-pointer"
+                style={{ color: "var(--text-secondary)" }}
+                aria-label="Close share modal"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div
+              className="p-3 rounded-xl text-xs space-y-1 border"
+              style={{
+                backgroundColor: "var(--surface-elevated)",
+                borderColor: "var(--border)",
+              }}
+            >
+              <div className="font-semibold truncate">
+                {post.title || `Post by ${post.author.full_name}`}
+              </div>
+              {post.content && (
+                <p
+                  className="line-clamp-2"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  {post.content}
+                </p>
+              )}
+            </div>
+
+            <div className="relative">
+              <Search
+                size={14}
+                className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                style={{ color: "var(--text-muted)" }}
+              />
+              <input
+                type="text"
+                value={shareSearch}
+                onChange={(e) => setShareSearch(e.target.value)}
+                placeholder="Search people you are texting..."
+                className="cc-input w-full pl-9 pr-3 py-2 text-xs rounded-xl"
+              />
+            </div>
+
+            <div
+              data-lenis-prevent
+              className="flex-1 min-h-[160px] max-h-60 overflow-y-auto space-y-1.5"
+            >
+              {loadingShareConvs ? (
+                <div
+                  className="py-8 flex items-center justify-center gap-2 text-xs"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  <Loader2 size={15} className="animate-spin" />
+                  <span>Loading your chats...</span>
+                </div>
+              ) : filteredShareConvs.length === 0 ? (
+                <div
+                  className="py-8 text-center text-xs"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  {shareConversations.length === 0
+                    ? "No active chats yet. Start a conversation in Messages first."
+                    : "No matching people found."}
+                </div>
+              ) : (
+                filteredShareConvs.map((conv) => {
+                  const { title, subtitle, avatar } = getConvDisplay(conv);
+                  const selected = selectedConvIds.includes(conv.id);
+                  return (
+                    <button
+                      key={conv.id}
+                      type="button"
+                      onClick={() => toggleSelectConv(conv.id)}
+                      className="w-full p-2.5 rounded-xl flex items-center justify-between gap-3 text-left cursor-pointer border transition-colors"
+                      style={{
+                        backgroundColor: selected
+                          ? "var(--accent-soft)"
+                          : "var(--surface-elevated)",
+                        borderColor: selected
+                          ? "var(--accent-color)"
+                          : "var(--border)",
+                      }}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <Avatar
+                          name={title}
+                          src={avatar}
+                          size="sm"
+                          highlight={selected}
+                        />
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold truncate flex items-center gap-1.5">
+                            <span className="truncate">{title}</span>
+                            {conv.is_group && (
+                              <Users
+                                size={11}
+                                style={{ color: "var(--brand-teal)" }}
+                              />
+                            )}
+                          </div>
+                          {subtitle && (
+                            <div
+                              className="text-[11px] truncate"
+                              style={{ color: "var(--text-secondary)" }}
+                            >
+                              {subtitle}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      <span
+                        className="w-5 h-5 rounded-full flex items-center justify-center shrink-0 border"
+                        style={{
+                          backgroundColor: selected
+                            ? "var(--accent-color)"
+                            : "transparent",
+                          borderColor: selected
+                            ? "var(--accent-color)"
+                            : "var(--border)",
+                          color: selected ? "var(--accent-fg)" : "transparent",
+                        }}
+                      >
+                        <Check size={12} />
+                      </span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+
+            <input
+              type="text"
+              value={shareNote}
+              onChange={(e) => setShareNote(e.target.value)}
+              placeholder="Write a message (optional)..."
+              className="cc-input w-full px-3 py-2 text-xs rounded-xl"
+            />
+
+            {shareError && (
+              <div className="p-2 rounded-xl text-xs bg-rose-500/10 text-rose-500 border border-rose-500/30">
+                {shareError}
+              </div>
+            )}
+
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <button
+                type="button"
+                onClick={handleCopyLink}
+                className="px-3 py-2 rounded-xl text-xs font-semibold border flex items-center gap-1.5 cursor-pointer"
+                style={{
+                  backgroundColor: "var(--surface-elevated)",
+                  borderColor: "var(--border)",
+                  color: "var(--text-primary)",
+                }}
+              >
+                {copied ? <Check size={13} /> : <Copy size={13} />}
+                <span>{copied ? "Copied" : "Copy Link"}</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={selectedConvIds.length === 0 || sendingShare}
+                onClick={handleSendShareToDm}
+                className="cc-btn-accent px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                {sendingShare ? (
+                  <Loader2 size={13} className="animate-spin" />
+                ) : (
+                  <Send size={13} />
+                )}
+                <span>
+                  {sendingShare
+                    ? "Sending..."
+                    : selectedConvIds.length > 1
+                    ? `Send (${selectedConvIds.length})`
+                    : "Send"}
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>,
+          document.body
+        )}
     </article>
   );
 }

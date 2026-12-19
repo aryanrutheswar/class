@@ -144,10 +144,9 @@ body,
   border: 1px solid var(--border);
   border-radius: 16px;
   box-shadow: var(--shadow-card);
-  will-change: transform;
   transition:
-    transform 260ms cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow 260ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1),
     border-color 200ms ease,
     z-index 0ms;
 }
@@ -155,12 +154,11 @@ body,
 .cc-card:not(.cc-no-pop):hover,
 .cc-card:not(.cc-no-pop):focus-within {
   z-index: 20;
-  transform: translateY(-4px) scale(1.012);
+  transform: translateY(-2px);
   border-color: var(--accent-border);
   box-shadow:
-    0 20px 40px -14px rgba(9, 9, 11, 0.12),
-    0 0 0 1px var(--accent-border),
-    0 0 24px -8px var(--accent-soft);
+    0 14px 28px -12px rgba(11, 86, 111, 0.14),
+    0 0 0 1px var(--accent-border);
 }
 
 .cc-pop-front {
@@ -176,12 +174,11 @@ body,
 .cc-pop-front:hover,
 .cc-pop-front:focus-within {
   z-index: 20;
-  transform: translateY(-4px) scale(1.015);
+  transform: translateY(-2px);
   border-color: var(--accent-border);
   box-shadow:
-    0 20px 44px -14px rgba(0, 0, 0, 0.65),
-    0 0 0 1px var(--accent-border),
-    0 0 24px -8px var(--accent-soft);
+    0 14px 28px -12px rgba(11, 86, 111, 0.18),
+    0 0 0 1px var(--accent-border);
 }
 
 .cc-btn-accent {
@@ -642,4 +639,228 @@ MIT License, Copyright (c) OnlyCodeChannel (Amine Saradouni)
     stroke-dashoffset: 0;
     opacity: 1;
   }
+}
+
+/* Animated Navigation Icons */
+.cc-nav-icon {
+  transform-origin: center;
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.group:hover .cc-anim-home {
+  animation: ccIconBounce 0.55s ease-in-out;
+}
+
+.group:hover .cc-anim-compass {
+  animation: ccCompassSpin 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.group:hover .cc-anim-chat {
+  animation: ccChatWiggle 0.6s ease-in-out;
+}
+
+.group:hover .cc-anim-users {
+  animation: ccIconBounce 0.55s ease-in-out;
+}
+
+.group:hover .cc-anim-award {
+  animation: ccAwardSwing 0.7s ease-in-out;
+}
+
+.group:hover .cc-anim-user {
+  animation: ccIconBounce 0.5s ease-in-out;
+}
+
+.group:hover .cc-anim-gear {
+  transform: rotate(120deg);
+  transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.group:hover .cc-anim-shield {
+  animation: ccSavePulse 0.5s ease-in-out;
+}
+
+@keyframes ccIconBounce {
+  0% { transform: scale(1) translateY(0); }
+  35% { transform: scale(1.14) translateY(-2px); }
+  70% { transform: scale(0.95) translateY(1px); }
+  100% { transform: scale(1) translateY(0); }
+}
+
+@keyframes ccCompassSpin {
+  0% { transform: rotate(0deg) scale(1); }
+  50% { transform: rotate(195deg) scale(1.1); }
+  100% { transform: rotate(360deg) scale(1); }
+}
+
+@keyframes ccChatWiggle {
+  0% { transform: rotate(0deg) scale(1); }
+  25% { transform: rotate(-12deg) scale(1.1); }
+  55% { transform: rotate(10deg) scale(1.08); }
+  80% { transform: rotate(-4deg) scale(1.02); }
+  100% { transform: rotate(0deg) scale(1); }
+}
+
+@keyframes ccAwardSwing {
+  0% { transform: rotate(0deg) scale(1); }
+  25% { transform: rotate(14deg) scale(1.1); }
+  55% { transform: rotate(-10deg) scale(1.08); }
+  80% { transform: rotate(5deg) scale(1.02); }
+  100% { transform: rotate(0deg) scale(1); }
+}
+
+/* Detailed Multi-Part Nav Icon Animations */
+.cc-home-roof,
+.cc-home-door,
+.cc-compass-needle,
+.cc-compass-ring,
+.cc-chat-bubble,
+.cc-users-primary,
+.cc-users-secondary,
+.cc-award-medal,
+.cc-award-ribbon-l,
+.cc-award-ribbon-r,
+.cc-user-head,
+.cc-user-body,
+.cc-gear-teeth,
+.cc-gear-core,
+.cc-shield-body {
+  transform-origin: center;
+  transform-box: fill-box;
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.group:hover .cc-home-roof {
+  animation: ccRoofLift 0.55s ease-in-out;
+}
+.group:hover .cc-home-door {
+  animation: ccDoorPop 0.55s ease-in-out;
+}
+
+.group:hover .cc-compass-needle {
+  animation: ccNeedleSeek 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.group:hover .cc-compass-ring {
+  animation: ccRingPulse 0.6s ease-in-out;
+}
+
+.group:hover .cc-chat-bubble {
+  animation: ccChatTilt 0.55s ease-in-out;
+}
+.group:hover .cc-chat-dot-1 {
+  animation: ccDotWave 0.6s ease-in-out 0s;
+}
+.group:hover .cc-chat-dot-2 {
+  animation: ccDotWave 0.6s ease-in-out 0.12s;
+}
+.group:hover .cc-chat-dot-3 {
+  animation: ccDotWave 0.6s ease-in-out 0.24s;
+}
+
+.group:hover .cc-users-primary {
+  animation: ccUserLift 0.5s ease-in-out;
+}
+.group:hover .cc-users-secondary {
+  animation: ccPeerSlide 0.55s ease-in-out;
+}
+
+.group:hover .cc-award-medal {
+  animation: ccMedalPop 0.6s ease-in-out;
+}
+.group:hover .cc-award-ribbon-l {
+  transform-origin: top center;
+  animation: ccRibbonL 0.65s ease-in-out;
+}
+.group:hover .cc-award-ribbon-r {
+  transform-origin: top center;
+  animation: ccRibbonR 0.65s ease-in-out;
+}
+
+.group:hover .cc-user-head {
+  animation: ccUserNod 0.55s ease-in-out;
+}
+.group:hover .cc-user-body {
+  animation: ccUserLift 0.55s ease-in-out;
+}
+
+.group:hover .cc-gear-teeth {
+  transform: rotate(180deg);
+  transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.group:hover .cc-gear-core {
+  animation: ccRingPulse 0.7s ease-in-out;
+}
+
+.group:hover .cc-shield-body {
+  animation: ccSavePulse 0.5s ease-in-out;
+}
+.cc-shield-tick {
+  stroke-dasharray: 12;
+  stroke-dashoffset: 0;
+}
+.group:hover .cc-shield-tick {
+  animation: ccBookmarkDraw 0.45s ease-in-out 0.08s;
+}
+
+@keyframes ccRoofLift {
+  0%, 100% { transform: translateY(0); }
+  45% { transform: translateY(-2px) scale(1.04); }
+}
+
+@keyframes ccDoorPop {
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(0.84); }
+}
+
+@keyframes ccNeedleSeek {
+  0% { transform: rotate(0deg); }
+  45% { transform: rotate(210deg) scale(1.1); }
+  75% { transform: rotate(168deg); }
+  100% { transform: rotate(180deg); }
+}
+
+@keyframes ccRingPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.08); }
+}
+
+@keyframes ccChatTilt {
+  0%, 100% { transform: rotate(0deg); }
+  35% { transform: rotate(-8deg) scale(1.04); }
+  70% { transform: rotate(4deg); }
+}
+
+@keyframes ccDotWave {
+  0%, 100% { transform: translateY(0); opacity: 1; }
+  50% { transform: translateY(-2.2px); opacity: 0.45; }
+}
+
+@keyframes ccUserLift {
+  0%, 100% { transform: translateY(0); }
+  45% { transform: translateY(-1.8px); }
+}
+
+@keyframes ccPeerSlide {
+  0%, 100% { transform: translateX(0); }
+  45% { transform: translateX(2px); }
+}
+
+@keyframes ccMedalPop {
+  0%, 100% { transform: scale(1); }
+  45% { transform: scale(1.12) translateY(-1px); }
+}
+
+@keyframes ccRibbonL {
+  0%, 100% { transform: rotate(0deg); }
+  45% { transform: rotate(10deg); }
+}
+
+@keyframes ccRibbonR {
+  0%, 100% { transform: rotate(0deg); }
+  45% { transform: rotate(-10deg); }
+}
+
+@keyframes ccUserNod {
+  0%, 100% { transform: translateY(0) scale(1); }
+  45% { transform: translateY(-2px) scale(1.08); }
 }

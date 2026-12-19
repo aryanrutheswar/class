@@ -84,7 +84,7 @@ export default function ExplorePage() {
 
   return (
     <Layout>
-      <div className="max-w-[680px] mx-auto space-y-3.5 md:space-y-6">
+      <div className="max-w-[760px] mx-auto space-y-3.5 md:space-y-6">
         {/* Search Header */}
         <div className="space-y-4">
           <div className="relative">
@@ -102,8 +102,8 @@ export default function ExplorePage() {
             />
           </div>
 
-          {/* Category Filter Chips */}
-          <div className="flex flex-wrap items-center gap-2 py-1">
+          {/* Category Filter Chips (single line on tablet/desktop) */}
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 py-1">
             {EXPLORE_CATEGORIES.map((cat) => {
               const active = category === cat;
               return (
@@ -111,7 +111,7 @@ export default function ExplorePage() {
                   key={cat}
                   type="button"
                   onClick={() => setCategory(cat)}
-                  className="px-3 py-1.5 max-md:min-h-[38px] rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                  className="px-2.5 py-1.5 max-md:min-h-[36px] rounded-full text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors"
                   style={{
                     backgroundColor: active
                       ? "var(--accent-color)"
