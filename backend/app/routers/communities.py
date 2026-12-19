@@ -10,48 +10,6 @@ from app.security import get_verified_user
 
 router = APIRouter(prefix="/api/communities", tags=["communities"])
 
-DEFAULT_COMMUNITIES = [
-    {
-        "name": "Cyber Security Club",
-        "slug": "cyber-security-club",
-        "description": "CTFs, ethical hacking workshops, and security research at Apollo University.",
-        "category": "Club",
-    },
-    {
-        "name": "Tech & Innovation",
-        "slug": "tech-and-innovation",
-        "description": "AI, robotics, product building, and campus tech meetups.",
-        "category": "Department",
-    },
-    {
-        "name": "Apollo Developers",
-        "slug": "apollo-developers",
-        "description": "Full-stack engineering, open source, and coding interview prep.",
-        "category": "Club",
-    },
-    {
-        "name": "Research & Hackathons",
-        "slug": "research-and-hackathons",
-        "description": "Find teammates for hackathons, papers, and capstone projects.",
-        "category": "Academic",
-    },
-]
-
-
-def _ensure_default_communities(db: Session) -> None:
-    if db.query(Community.id).first() is not None:
-        return
-    for item in DEFAULT_COMMUNITIES:
-        db.add(
-            Community(
-                name=item["name"],
-                slug=item["slug"],
-                description=item["description"],
-                category=item["category"],
-            )
-        )
-    db.commit()
-
 
 def _serialize_community(comm: Community, current_user_id: int) -> CommunityResponse:
     members = comm.members or []
@@ -72,7 +30,6 @@ def list_communities(
     current_user: User = Depends(get_verified_user),
     db: Session = Depends(get_db),
 ):
-    _ensure_default_communities(db)
     rows = (
         db.query(Community)
         .options(joinedload(Community.members))

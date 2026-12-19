@@ -237,6 +237,22 @@ export default function ExplorePage() {
 
         {activeTab === "communities" && (
           <section className="space-y-3">
+            {communities.length === 0 ? (
+              <div
+                className="cc-card p-6 rounded-2xl text-center space-y-3"
+                style={{ color: "var(--text-secondary)" }}
+              >
+                <p className="text-sm">No communities yet.</p>
+                <button
+                  type="button"
+                  onClick={() => setShowCreateComm(true)}
+                  className="cc-btn-accent px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus size={14} />
+                  <span>Create Community</span>
+                </button>
+              </div>
+            ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {communities
                 .filter((c) =>
@@ -270,12 +286,14 @@ export default function ExplorePage() {
                             {c.category}
                           </span>
                         </div>
-                        <p
-                          className="text-xs leading-relaxed line-clamp-2"
-                          style={{ color: "var(--text-secondary)" }}
-                        >
-                          {c.description || "Apollo University student community."}
-                        </p>
+                        {c.description && (
+                          <p
+                            className="text-xs leading-relaxed line-clamp-2"
+                            style={{ color: "var(--text-secondary)" }}
+                          >
+                            {c.description}
+                          </p>
+                        )}
                       </div>
                       <div className="flex items-center justify-between gap-2 pt-1">
                         <span
@@ -332,6 +350,7 @@ export default function ExplorePage() {
                   );
                 })}
             </div>
+            )}
           </section>
         )}
 
@@ -506,7 +525,7 @@ export default function ExplorePage() {
                 onChange={(e) => setCommName(e.target.value)}
                 required
                 minLength={2}
-                placeholder="Community name (e.g., AI Study Group)"
+                placeholder="Community name"
                 className="cc-input w-full px-3 py-2 text-sm rounded-xl"
               />
               <select

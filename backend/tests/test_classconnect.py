@@ -1093,10 +1093,9 @@ def test_batch2_communities_polls_edit_pin_mentions(client):
     h1 = {"Authorization": f"Bearer {u1['token']}"}
     h2 = {"Authorization": f"Bearer {u2['token']}"}
 
-    # 1. Communities list (seeded) + create + join
+    # 1. Communities list + create + join
     comms = client.get("/api/communities", headers=h1)
     assert comms.status_code == 200
-    assert len(comms.json()) >= 4
 
     new_comm = client.post(
         "/api/communities",
