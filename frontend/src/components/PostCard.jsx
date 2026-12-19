@@ -123,10 +123,17 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
       };
     }
     const other = conv.members?.find((m) => m.id !== user?.id);
+    if (!other) {
+      return {
+        title: `${user?.full_name || "You"} (You)`,
+        subtitle: "Message yourself",
+        avatar: user?.avatar_url || "",
+      };
+    }
     return {
-      title: other?.full_name || "Direct Message",
-      subtitle: other?.username ? `@${other.username}` : "",
-      avatar: other?.avatar_url || "",
+      title: other.full_name || "Direct Message",
+      subtitle: other.username ? `@${other.username}` : "",
+      avatar: other.avatar_url || "",
     };
   };
 
@@ -154,9 +161,9 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
         apiFetch("/api/conversations"),
         apiFetch("/api/users/connections").catch(() => []),
       ]);
-      const validConvs = (Array.isArray(convList) ? convList : []).filter(
-        (c) =>
-          c.is_group || c.members?.some((m) => m.id !== user?.id)
+      const validConvs = Array.isArray(convList) ? convList : [];
+      const hasSelfDm = validConvs.some(
+        (c) => !c.is_group && c.members?.every((m) => m.id === user?.id)
       );
       const dmUserIds = new Set();
       validConvs.forEach((c) => {
@@ -166,6 +173,18 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
           });
         }
       });
+      const selfConn =
+        !hasSelfDm && user?.id
+          ? [
+              {
+                ...user,
+                full_name: `${user.full_name} (You)`,
+                id: `user-${user.id}`,
+                _userId: user.id,
+                _isConnection: true,
+              },
+            ]
+          : [];
       const extraConnections = (Array.isArray(connList) ? connList : [])
         .filter((u) => u.id !== user?.id && !dmUserIds.has(u.id))
         .map((u) => ({
@@ -174,7 +193,7 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
           _userId: u.id,
           _isConnection: true,
         }));
-      setShareConversations([...validConvs, ...extraConnections]);
+      setShareConversations([...validConvs, ...selfConn, ...extraConnections]);
     } catch (err) {
       setShareError(err?.message || "Could not load your chats.");
     } finally {

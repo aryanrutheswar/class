@@ -841,7 +841,7 @@ export default function MessagesPage() {
     if (!conv) return "";
     if (conv.is_group) return conv.name || "Study Group";
     const other = conv.members.find((m) => m.id !== user?.id);
-    return other ? other.full_name : "Direct Message";
+    return other ? other.full_name : `${user?.full_name || "You"} (You)`;
   };
 
   const dispatchTextMessage = async (
@@ -1187,19 +1187,41 @@ export default function MessagesPage() {
     (conv) => {
       if (!conv || conv.is_group) return "";
       const other = conv.members.find((m) => m.id !== user?.id);
-      return other?.avatar_url || "";
+      return other?.avatar_url || user?.avatar_url || "";
     },
-    [user?.id]
+    [user?.id, user?.avatar_url]
   );
 
   const getConversationHandle = useCallback(
     (conv) => {
       if (!conv || conv.is_group) return "";
       const other = conv.members.find((m) => m.id !== user?.id);
-      return other?.username ? `@${other.username}` : "";
+      return other?.username ? `@${other.username}` : "Message yourself";
     },
     [user?.id]
   );
+
+  const handleOpenSelfDm = async () => {
+    if (!user?.id) return;
+    try {
+      const conv = await apiFetch("/api/conversations", {
+        method: "POST",
+        body: JSON.stringify({
+          member_ids: [user.id],
+          is_group: false,
+        }),
+      });
+      setConversations((prev) =>
+        prev.some((c) => c.id === conv.id) ? prev : [conv, ...prev]
+      );
+      setActiveId(conv.id);
+      setMobileShowChat(true);
+      setShowNewModal(false);
+      setSearchParams({ conv: String(conv.id) });
+    } catch (err) {
+      setSendError(err?.message || "Could not open self DM");
+    }
+  };
 
   const filteredConversations = useMemo(() => {
     const q = convSearch.trim().toLowerCase();
@@ -1250,6 +1272,39 @@ export default function MessagesPage() {
                 <span>New Chat</span>
               </button>
             </div>
+
+            {user && (
+              <button
+                type="button"
+                onClick={handleOpenSelfDm}
+                className="w-full p-2.5 rounded-xl border flex items-center justify-between gap-3 text-left cursor-pointer transition-colors hover:opacity-90"
+                style={{
+                  backgroundColor: "var(--surface-elevated)",
+                  borderColor: "var(--border)",
+                }}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Avatar name={user.full_name} src={user.avatar_url} size="sm" highlight />
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold truncate">
+                      {user.full_name} (You)
+                    </div>
+                    <div className="text-[11px] truncate" style={{ color: "var(--text-secondary)" }}>
+                      Message yourself • Notes &amp; saved links
+                    </div>
+                  </div>
+                </div>
+                <span
+                  className="text-[11px] font-semibold px-2 py-0.5 rounded-full shrink-0"
+                  style={{
+                    backgroundColor: "var(--accent-soft)",
+                    color: "var(--accent-ink)",
+                  }}
+                >
+                  Open
+                </span>
+              </button>
+            )}
 
             <div className="relative">
               <Search
@@ -1896,6 +1951,39 @@ export default function MessagesPage() {
                 <X size={16} />
               </button>
             </div>
+
+            {user && (
+              <button
+                type="button"
+                onClick={handleOpenSelfDm}
+                className="w-full p-2.5 rounded-xl border flex items-center justify-between gap-3 text-left cursor-pointer transition-colors hover:opacity-90"
+                style={{
+                  backgroundColor: "var(--surface-elevated)",
+                  borderColor: "var(--border)",
+                }}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Avatar name={user.full_name} src={user.avatar_url} size="sm" highlight />
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold truncate">
+                      {user.full_name} (You)
+                    </div>
+                    <div className="text-[11px] truncate" style={{ color: "var(--text-secondary)" }}>
+                      Message yourself • Notes &amp; saved links
+                    </div>
+                  </div>
+                </div>
+                <span
+                  className="text-[11px] font-semibold px-2 py-0.5 rounded-full shrink-0"
+                  style={{
+                    backgroundColor: "var(--accent-soft)",
+                    color: "var(--accent-ink)",
+                  }}
+                >
+                  Open
+                </span>
+              </button>
+            )}
 
             <div className="relative">
               <Search

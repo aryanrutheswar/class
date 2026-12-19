@@ -196,10 +196,10 @@ def create_conversation(
 ):
     member_set = set(payload.member_ids)
     member_set.add(current_user.id)
-    if len(member_set) < 2:
+    if payload.is_group and len(member_set) < 2:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Select at least one other student",
+            detail="Select at least one other student for a group chat",
         )
 
     valid_users = db.query(User).filter(User.id.in_(member_set)).all()
@@ -217,9 +217,9 @@ def create_conversation(
 
     is_group = payload.is_group or len(member_set) > 2
 
-    # Reuse existing 1-on-1 DM if already present
-    if not is_group and len(member_set) == 2:
-        other_id = [uid for uid in member_set if uid != current_user.id][0]
+    # Reuse existing 1-on-1 DM or self-DM if already present
+    if not is_group and len(member_set) in (1, 2):
+        target_ids = set(member_set)
         my_convs = (
             db.query(Conversation)
             .options(joinedload(Conversation.members).joinedload(ConversationMember.user))
@@ -230,7 +230,7 @@ def create_conversation(
         )
         for conv in my_convs:
             ids = {m.user_id for m in conv.members}
-            if ids == {current_user.id, other_id}:
+            if ids == target_ids:
                 last_msg = (
                     db.query(Message)
                     .options(joinedload(Message.sender), joinedload(Message.media_assets))

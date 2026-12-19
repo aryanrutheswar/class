@@ -1033,6 +1033,29 @@ def test_batch1_messaging_and_stories(client):
     # Online endpoint works
     assert client.get("/api/conversations/online", headers=h1).status_code == 200
 
+    # Self-DM ("Message Yourself") works and reuses existing self conversation
+    self_conv1 = client.post(
+        "/api/conversations",
+        json={"member_ids": [u1["user"]["id"]], "is_group": False},
+        headers=h1,
+    )
+    assert self_conv1.status_code == 201
+    self_conv_id = self_conv1.json()["id"]
+    self_conv2 = client.post(
+        "/api/conversations",
+        json={"member_ids": [u1["user"]["id"]], "is_group": False},
+        headers=h1,
+    )
+    assert self_conv2.status_code == 201
+    assert self_conv2.json()["id"] == self_conv_id
+    self_msg = client.post(
+        f"/api/conversations/{self_conv_id}/messages",
+        json={"content": "Note to self", "message_type": "text"},
+        headers=h1,
+    )
+    assert self_msg.status_code == 201
+    assert self_msg.json()["content"] == "Note to self"
+
     # Story view + viewers + story reply to DM
     story_media = client.post(
         "/api/media/upload",
