@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowRight, Award, MessageCircle, Search } from "lucide-react";
+import { ArrowRight, Award, Check, MessageCircle, Plus, Search, Users, X } from "lucide-react";
 import Avatar from "../components/Avatar";
 import Layout from "../components/Layout";
 import PostCard from "../components/PostCard";
@@ -20,9 +20,23 @@ const EXPLORE_CATEGORIES = [
 export default function ExplorePage() {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [students, setStudents] = useState([]);
   const [posts, setPosts] = useState([]);
+  const [communities, setCommunities] = useState([]);
+  const [activeTab, setActiveTab] = useState(() =>
+    searchParams.get("tab") === "communities" ? "communities" : "explore"
+  );
+  const [selectedCommunityId, setSelectedCommunityId] = useState(() => {
+    const cid = searchParams.get("community");
+    return cid ? Number(cid) : null;
+  });
+  const [showCreateComm, setShowCreateComm] = useState(false);
+  const [commName, setCommName] = useState("");
+  const [commDesc, setCommDesc] = useState("");
+  const [commCat, setCommCat] = useState("Club");
+  const [creatingComm, setCreatingComm] = useState(false);
+  const [commError, setCommError] = useState("");
   const [category, setCategory] = useState("All");
   const [query, setQuery] = useState(() => searchParams.get("q") || "");
   const [loading, setLoading] = useState(true);
@@ -31,7 +45,16 @@ export default function ExplorePage() {
   useEffect(() => {
     const paramQ = searchParams.get("q");
     if (paramQ !== null) setQuery(paramQ);
+    setActiveTab(searchParams.get("tab") === "communities" ? "communities" : "explore");
+    const cid = searchParams.get("community");
+    setSelectedCommunityId(cid ? Number(cid) : null);
   }, [searchParams]);
+
+  useEffect(() => {
+    apiFetch("/api/communities")
+      .then((list) => setCommunities(Array.isArray(list) ? list : []))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -46,15 +69,15 @@ export default function ExplorePage() {
             : trimmed
             ? trimmed
             : "";
-        const postParams = postQuery
-          ? `?tab=all&q=${encodeURIComponent(postQuery)}`
-          : "?tab=all";
+        const params = new URLSearchParams({ tab: "all" });
+        if (postQuery) params.set("q", postQuery);
+        if (selectedCommunityId) params.set("community_id", String(selectedCommunityId));
 
         const [userList, postList] = await Promise.all([
           trimmed
             ? apiFetch(`/api/users?q=${encodeURIComponent(trimmed)}`)
             : Promise.resolve([]),
-          apiFetch(`/api/posts${postParams}`),
+          apiFetch(`/api/posts?${params.toString()}`),
         ]);
         if (active) {
           setStudents(Array.isArray(userList) ? userList : []);
@@ -70,7 +93,45 @@ export default function ExplorePage() {
       active = false;
       clearTimeout(timer);
     };
-  }, [query, category]);
+  }, [query, category, selectedCommunityId]);
+
+  const handleToggleJoinCommunity = async (communityId) => {
+    const res = await apiFetch(`/api/communities/${communityId}/join`, {
+      method: "POST",
+    });
+    setCommunities((prev) =>
+      prev.map((c) =>
+        c.id === communityId
+          ? { ...c, joined_by_me: res.joined, members_count: res.members_count }
+          : c
+      )
+    );
+  };
+
+  const handleCreateCommunity = async (e) => {
+    e.preventDefault();
+    if (!commName.trim() || creatingComm) return;
+    setCreatingComm(true);
+    setCommError("");
+    try {
+      const created = await apiFetch("/api/communities", {
+        method: "POST",
+        body: JSON.stringify({
+          name: commName.trim(),
+          description: commDesc.trim(),
+          category: commCat,
+        }),
+      });
+      setCommunities((prev) => [...prev, created]);
+      setShowCreateComm(false);
+      setCommName("");
+      setCommDesc("");
+    } catch (err) {
+      setCommError(err?.message || "Could not create community.");
+    } finally {
+      setCreatingComm(false);
+    }
+  };
 
   const handleMessage = async (peerId) => {
     const conv = await apiFetch("/api/conversations", {
@@ -85,8 +146,46 @@ export default function ExplorePage() {
   return (
     <Layout>
       <div className="max-w-[760px] mx-auto space-y-3.5 md:space-y-6">
-        {/* Search Header */}
+        {/* Mode Switch + Search Header */}
         <div className="space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="inline-flex p-1 rounded-full border gap-1" style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}>
+              <button
+                type="button"
+                onClick={() => setSearchParams({})}
+                className="px-4 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition-colors"
+                style={{
+                  backgroundColor: activeTab === "explore" ? "var(--accent-color)" : "transparent",
+                  color: activeTab === "explore" ? "var(--accent-fg)" : "var(--text-secondary)",
+                }}
+              >
+                Explore
+              </button>
+              <button
+                type="button"
+                onClick={() => setSearchParams({ tab: "communities" })}
+                className="px-4 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                style={{
+                  backgroundColor: activeTab === "communities" ? "var(--accent-color)" : "transparent",
+                  color: activeTab === "communities" ? "var(--accent-fg)" : "var(--text-secondary)",
+                }}
+              >
+                <Users size={13} />
+                <span>Communities ({communities.length})</span>
+              </button>
+            </div>
+            {activeTab === "communities" && (
+              <button
+                type="button"
+                onClick={() => setShowCreateComm(true)}
+                className="cc-btn-accent px-3.5 py-2 rounded-full text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Plus size={14} />
+                <span>New Community</span>
+              </button>
+            )}
+          </div>
+
           <div className="relative">
             <Search
               size={17}
@@ -134,6 +233,106 @@ export default function ExplorePage() {
           <div className="p-3.5 rounded-2xl text-xs font-medium bg-rose-500/10 border border-rose-500/30 text-rose-500">
             {error}
           </div>
+        )}
+
+        {activeTab === "communities" && (
+          <section className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {communities
+                .filter((c) =>
+                  !normQuery
+                    ? true
+                    : c.name.toLowerCase().includes(normQuery) ||
+                      c.description.toLowerCase().includes(normQuery)
+                )
+                .map((c) => {
+                  const isFiltered = selectedCommunityId === c.id;
+                  return (
+                    <div
+                      key={c.id}
+                      className="cc-card p-4 rounded-2xl flex flex-col justify-between gap-3"
+                      style={{
+                        borderColor: isFiltered ? "var(--brand-teal)" : undefined,
+                      }}
+                    >
+                      <div className="space-y-1.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="font-display font-bold text-sm">
+                            {c.name}
+                          </div>
+                          <span
+                            className="px-2 py-0.5 rounded-full text-[10px] font-semibold shrink-0"
+                            style={{
+                              backgroundColor: "var(--accent-soft)",
+                              color: "var(--accent-ink)",
+                            }}
+                          >
+                            {c.category}
+                          </span>
+                        </div>
+                        <p
+                          className="text-xs leading-relaxed line-clamp-2"
+                          style={{ color: "var(--text-secondary)" }}
+                        >
+                          {c.description || "Apollo University student community."}
+                        </p>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 pt-1">
+                        <span
+                          className="text-[11px] font-medium"
+                          style={{ color: "var(--text-muted)" }}
+                        >
+                          {c.members_count} {c.members_count === 1 ? "member" : "members"}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSearchParams(
+                                isFiltered
+                                  ? { tab: "communities" }
+                                  : { tab: "communities", community: String(c.id) }
+                              )
+                            }
+                            className="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border cursor-pointer"
+                            style={{
+                              backgroundColor: isFiltered
+                                ? "var(--brand-teal)"
+                                : "var(--surface-elevated)",
+                              borderColor: isFiltered
+                                ? "var(--brand-teal)"
+                                : "var(--border)",
+                              color: isFiltered ? "#FFFFFF" : "var(--text-primary)",
+                            }}
+                          >
+                            {isFiltered ? "All Posts" : "View Posts"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleJoinCommunity(c.id)}
+                            className="px-3 py-1.5 rounded-xl text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                            style={{
+                              backgroundColor: c.joined_by_me
+                                ? "var(--surface-elevated)"
+                                : "var(--accent-color)",
+                              color: c.joined_by_me
+                                ? "var(--text-primary)"
+                                : "var(--accent-fg)",
+                              border: c.joined_by_me
+                                ? "1px solid var(--border)"
+                                : "none",
+                            }}
+                          >
+                            {c.joined_by_me && <Check size={12} />}
+                            <span>{c.joined_by_me ? "Joined" : "Join"}</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
+          </section>
         )}
 
         {loading ? (
@@ -282,6 +481,78 @@ export default function ExplorePage() {
           </div>
         )}
       </div>
+
+      {showCreateComm && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={handleCreateCommunity}
+            className="cc-card cc-no-pop w-full max-w-md p-5 space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="font-display font-bold text-base">Create Community</h2>
+              <button
+                type="button"
+                onClick={() => setShowCreateComm(false)}
+                className="p-1.5 rounded-lg cursor-pointer"
+                style={{ color: "var(--text-secondary)" }}
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="space-y-3">
+              <input
+                type="text"
+                value={commName}
+                onChange={(e) => setCommName(e.target.value)}
+                required
+                minLength={2}
+                placeholder="Community name (e.g., AI Study Group)"
+                className="cc-input w-full px-3 py-2 text-sm rounded-xl"
+              />
+              <select
+                value={commCat}
+                onChange={(e) => setCommCat(e.target.value)}
+                className="cc-input w-full px-3 py-2 text-xs rounded-xl"
+              >
+                <option value="Club">Club</option>
+                <option value="Department">Department</option>
+                <option value="Academic">Academic</option>
+                <option value="Sports">Sports</option>
+              </select>
+              <textarea
+                rows={3}
+                value={commDesc}
+                onChange={(e) => setCommDesc(e.target.value)}
+                placeholder="What is this community about?"
+                className="cc-input w-full px-3 py-2 text-sm rounded-xl resize-none"
+              />
+            </div>
+            {commError && (
+              <div className="text-xs text-rose-500">{commError}</div>
+            )}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowCreateComm(false)}
+                className="px-4 py-2 rounded-xl text-xs font-semibold border cursor-pointer"
+                style={{
+                  backgroundColor: "var(--surface-elevated)",
+                  borderColor: "var(--border)",
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={creatingComm}
+                className="cc-btn-accent px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {creatingComm ? "Creating..." : "Create"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </Layout>
   );
 }

@@ -9,6 +9,8 @@ import {
   Heart,
   Loader2,
   MessageSquare,
+  Pencil,
+  Pin,
   Search,
   Send,
   Share2,
@@ -20,6 +22,39 @@ import { useAuth } from "../context/AuthContext";
 import { apiFetch, withMediaToken } from "../utils/api";
 import Avatar from "./Avatar";
 import MediaLightbox from "./MediaLightbox";
+
+function renderRichText(text) {
+  if (!text) return null;
+  const parts = text.split(/(@[a-zA-Z0-9_.-]{2,40}|#[a-zA-Z0-9_]{2,40})/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith("@") && part.length > 2) {
+      const uname = part.slice(1).toLowerCase();
+      return (
+        <Link
+          key={idx}
+          to={`/profile/${uname}`}
+          className="font-semibold hover:underline"
+          style={{ color: "var(--brand-teal)" }}
+        >
+          {part}
+        </Link>
+      );
+    }
+    if (part.startsWith("#") && part.length > 2) {
+      return (
+        <Link
+          key={idx}
+          to={`/explore?q=${encodeURIComponent(part)}`}
+          className="font-semibold hover:underline"
+          style={{ color: "var(--accent-ink)" }}
+        >
+          {part}
+        </Link>
+      );
+    }
+    return part;
+  });
+}
 
 export default function PostCard({ post, onUpdated, onDeleted }) {
   const { user } = useAuth();
@@ -41,6 +76,12 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
   const [likeBurst, setLikeBurst] = useState(0);
   const [saveBurst, setSaveBurst] = useState(0);
   const [shareBurst, setShareBurst] = useState(0);
+  const [votingOptionId, setVotingOptionId] = useState(null);
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [editTitle, setEditTitle] = useState(post.title || "");
+  const [editContent, setEditContent] = useState(post.content || "");
+  const [editTags, setEditTags] = useState(post.tags || "");
+  const [savingEdit, setSavingEdit] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState(null);
   const [brokenMediaIds, setBrokenMediaIds] = useState({});
 
@@ -105,6 +146,45 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
   const handleDelete = async () => {
     await apiFetch(`/api/posts/${post.id}`, { method: "DELETE" });
     if (onDeleted) onDeleted(post.id);
+  };
+
+  const handleTogglePin = async () => {
+    const res = await apiFetch(`/api/posts/${post.id}/pin`, { method: "POST" });
+    onUpdated({ ...post, is_pinned: res.is_pinned });
+  };
+
+  const handleVotePoll = async (optionId) => {
+    if (votingOptionId) return;
+    setVotingOptionId(optionId);
+    try {
+      const updated = await apiFetch(`/api/posts/${post.id}/vote`, {
+        method: "POST",
+        body: JSON.stringify({ option_id: optionId }),
+      });
+      onUpdated(updated);
+    } finally {
+      setVotingOptionId(null);
+    }
+  };
+
+  const handleSaveEdit = async (e) => {
+    e.preventDefault();
+    if (savingEdit) return;
+    setSavingEdit(true);
+    try {
+      const updated = await apiFetch(`/api/posts/${post.id}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          title: editTitle.trim(),
+          content: editContent.trim(),
+          tags: editTags.trim(),
+        }),
+      });
+      onUpdated(updated);
+      setShowEditModal(false);
+    } finally {
+      setSavingEdit(false);
+    }
   };
 
   const getConvDisplay = (conv) => {
@@ -505,7 +585,33 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
           </div>
         </Link>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
+          {post.is_pinned && (
+            <span
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold"
+              style={{
+                backgroundColor: "rgba(18, 126, 162, 0.12)",
+                color: "var(--brand-teal)",
+              }}
+            >
+              <Pin size={10} />
+              Pinned
+            </span>
+          )}
+          {post.community_name && (
+            <Link
+              to={`/explore?tab=communities&community=${post.community_id}`}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold hover:underline"
+              style={{
+                backgroundColor: "var(--surface-elevated)",
+                color: "var(--brand-teal)",
+                border: "1px solid var(--border)",
+              }}
+            >
+              <Users size={10} />
+              {post.community_name}
+            </Link>
+          )}
           <span
             className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold"
             style={{
@@ -518,16 +624,45 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
             {post.category}
           </span>
           {isOwner && (
-            <button
-              type="button"
-              onClick={handleDelete}
-              className="p-1.5 max-md:min-h-[40px] max-md:min-w-[40px] flex items-center justify-center rounded-lg cursor-pointer transition-colors hover:text-rose-500"
-              style={{ color: "var(--text-secondary)" }}
-              title="Delete achievement"
-              aria-label="Delete achievement"
-            >
-              <Trash2 size={15} />
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={handleTogglePin}
+                className="p-1.5 rounded-lg cursor-pointer transition-colors hover:opacity-80"
+                style={{
+                  color: post.is_pinned ? "var(--brand-teal)" : "var(--text-secondary)",
+                }}
+                title={post.is_pinned ? "Unpin from profile" : "Pin to profile"}
+                aria-label={post.is_pinned ? "Unpin post" : "Pin post"}
+              >
+                <Pin size={14} />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditTitle(post.title || "");
+                  setEditContent(post.content || "");
+                  setEditTags(post.tags || "");
+                  setShowEditModal(true);
+                }}
+                className="p-1.5 rounded-lg cursor-pointer transition-colors hover:opacity-80"
+                style={{ color: "var(--text-secondary)" }}
+                title="Edit post"
+                aria-label="Edit post"
+              >
+                <Pencil size={14} />
+              </button>
+              <button
+                type="button"
+                onClick={handleDelete}
+                className="p-1.5 max-md:min-h-[40px] max-md:min-w-[40px] flex items-center justify-center rounded-lg cursor-pointer transition-colors hover:text-rose-500"
+                style={{ color: "var(--text-secondary)" }}
+                title="Delete achievement"
+                aria-label="Delete achievement"
+              >
+                <Trash2 size={15} />
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -549,10 +684,62 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
               className="text-sm leading-relaxed whitespace-pre-wrap"
               style={{ color: "var(--text-secondary)" }}
             >
-              {post.content}
+              {renderRichText(post.content)}
             </p>
           )}
         </div>
+
+        {/* Campus Poll */}
+        {Array.isArray(post.poll_options) && post.poll_options.length > 0 && (() => {
+          const totalVotes = post.poll_options.reduce(
+            (sum, o) => sum + (o.votes_count || 0),
+            0
+          );
+          return (
+            <div className="space-y-2">
+              {post.poll_options.map((opt) => {
+                const selected = post.my_vote_option_id === opt.id;
+                const pct =
+                  totalVotes > 0
+                    ? Math.round(((opt.votes_count || 0) / totalVotes) * 100)
+                    : 0;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    disabled={Boolean(votingOptionId)}
+                    onClick={() => handleVotePoll(opt.id)}
+                    className="relative w-full text-left rounded-xl border overflow-hidden px-3.5 py-2.5 text-xs font-semibold flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                    style={{
+                      borderColor: selected ? "var(--brand-teal)" : "var(--border)",
+                      backgroundColor: "var(--surface-elevated)",
+                    }}
+                  >
+                    <span
+                      className="absolute inset-y-0 left-0 transition-all duration-300"
+                      style={{
+                        width: `${pct}%`,
+                        backgroundColor: selected
+                          ? "rgba(18, 126, 162, 0.2)"
+                          : "rgba(148, 163, 184, 0.14)",
+                      }}
+                    />
+                    <span className="relative z-10 truncate">{opt.text}</span>
+                    <span
+                      className="relative z-10 text-[11px] shrink-0"
+                      style={{ color: selected ? "var(--brand-teal)" : "var(--text-secondary)" }}
+                    >
+                      {pct}% ({opt.votes_count || 0})
+                    </span>
+                  </button>
+                );
+              })}
+              <div className="text-[11px] px-1" style={{ color: "var(--text-muted)" }}>
+                {totalVotes} {totalVotes === 1 ? "vote" : "votes"}
+              </div>
+            </div>
+          );
+        })()}
 
         {/* Post Media Gallery (Images & Video) */}
         {Array.isArray(post.media) && post.media.length > 0 && (() => {
@@ -644,15 +831,19 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
 
         {tagList.length > 0 && (
           <div className="flex flex-wrap gap-1.5 pt-0.5">
-            {tagList.map((tag) => (
-              <span
-                key={tag}
-                className="text-xs font-medium"
-                style={{ color: "var(--accent-ink)" }}
-              >
-                #{tag.replace(/^#/, "")}
-              </span>
-            ))}
+            {tagList.map((tag) => {
+              const clean = tag.replace(/^#/, "");
+              return (
+                <Link
+                  key={tag}
+                  to={`/explore?q=${encodeURIComponent(`#${clean}`)}`}
+                  className="text-xs font-medium hover:underline"
+                  style={{ color: "var(--accent-ink)" }}
+                >
+                  #{clean}
+                </Link>
+              );
+            })}
           </div>
         )}
       </div>
@@ -813,7 +1004,7 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
                       className="text-xs mt-0.5"
                       style={{ color: "var(--text-secondary)" }}
                     >
-                      {c.content}
+                      {renderRichText(c.content)}
                     </p>
                   </div>
                 </div>
@@ -840,6 +1031,75 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
           </form>
         </div>
       )}
+
+      {/* Edit Post Modal */}
+      {showEditModal &&
+        createPortal(
+          <div className="fixed inset-0 z-[80] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+            <form
+              onSubmit={handleSaveEdit}
+              className="cc-card cc-no-pop cc-modal-pop w-full max-w-md p-5 space-y-4"
+            >
+              <div className="flex items-center justify-between">
+                <h2 className="font-display font-bold text-base">Edit Post</h2>
+                <button
+                  type="button"
+                  onClick={() => setShowEditModal(false)}
+                  className="p-1.5 rounded-lg cursor-pointer"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+              <div className="space-y-3">
+                <input
+                  type="text"
+                  value={editTitle}
+                  onChange={(e) => setEditTitle(e.target.value)}
+                  required
+                  minLength={3}
+                  placeholder="Title"
+                  className="cc-input w-full px-3 py-2 text-sm rounded-xl"
+                />
+                <textarea
+                  rows={4}
+                  value={editContent}
+                  onChange={(e) => setEditContent(e.target.value)}
+                  placeholder="Caption"
+                  className="cc-input w-full px-3 py-2 text-sm rounded-xl resize-none"
+                />
+                <input
+                  type="text"
+                  value={editTags}
+                  onChange={(e) => setEditTags(e.target.value)}
+                  placeholder="Tags (comma separated)"
+                  className="cc-input w-full px-3 py-2 text-xs rounded-xl"
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowEditModal(false)}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold border cursor-pointer"
+                  style={{
+                    backgroundColor: "var(--surface-elevated)",
+                    borderColor: "var(--border)",
+                  }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingEdit}
+                  className="cc-btn-accent px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer disabled:opacity-50"
+                >
+                  {savingEdit ? "Saving..." : "Save Changes"}
+                </button>
+              </div>
+            </form>
+          </div>,
+          document.body
+        )}
 
       {/* Share to DM Modal */}
       {showShareModal &&

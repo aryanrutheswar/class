@@ -1,4 +1,5 @@
 from datetime import timedelta
+import re
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session, joinedload
@@ -7,9 +8,12 @@ from app.config import get_settings
 from app.database import get_db
 from app.models import (
     Comment,
+    Community,
     Follow,
     MediaAsset,
     Notification,
+    PollOption,
+    PollVote,
     Post,
     PostBookmark,
     PostLike,
@@ -20,8 +24,11 @@ from app.models import (
 from app.schemas import (
     CommentCreateRequest,
     CommentResponse,
+    PollOptionResponse,
+    PollVoteRequest,
     PostCreateRequest,
     PostResponse,
+    PostUpdateRequest,
     UserSummary,
 )
 from app.routers.users import get_blocked_user_ids
@@ -31,16 +38,64 @@ from app.storage import serialize_media_asset
 router = APIRouter(prefix="/api/posts", tags=["posts"])
 
 
+def _notify_mentions(
+    db: Session,
+    text: str,
+    actor: User,
+    post_id: int,
+    exclude_user_ids: set[int] | None = None,
+) -> None:
+    handles = set(re.findall(r"@([a-zA-Z0-9_.-]{2,40})", text or ""))
+    if not handles:
+        return
+    excluded = set(exclude_user_ids or set())
+    excluded.add(actor.id)
+    q = db.query(User).filter(User.username.in_([h.lower() for h in handles]), User.is_verified.is_(True))
+    if has_account_status_column(db):
+        q = q.filter(User.account_status == "active")
+    mentioned_users = q.all()
+    for u in mentioned_users:
+        if u.id in excluded:
+            continue
+        db.add(
+            Notification(
+                user_id=u.id,
+                actor_id=actor.id,
+                type="mention",
+                reference_id=post_id,
+                message=f"{actor.full_name} mentioned you in a post",
+            )
+        )
+
+
 def _serialize_post(post: Post, current_user_id: int) -> PostResponse:
     likes = post.likes or []
     bookmarks = post.bookmarks or []
     comments = post.comments or []
+    poll_votes = post.poll_votes or []
+    vote_counts: dict[int, int] = {}
+    my_vote_option_id: Optional[int] = None
+    for v in poll_votes:
+        vote_counts[v.option_id] = vote_counts.get(v.option_id, 0) + 1
+        if v.user_id == current_user_id:
+            my_vote_option_id = v.option_id
+    poll_opts = [
+        PollOptionResponse(
+            id=opt.id,
+            text=opt.text,
+            votes_count=vote_counts.get(opt.id, 0),
+        )
+        for opt in (post.poll_options or [])
+    ]
     return PostResponse(
         id=post.id,
         title=post.title,
         content=post.content,
         category=post.category,
         tags=post.tags,
+        is_pinned=bool(getattr(post, "is_pinned", False)),
+        community_id=getattr(post, "community_id", None),
+        community_name=post.community.name if getattr(post, "community", None) else None,
         created_at=post.created_at,
         author=UserSummary.model_validate(post.author),
         likes_count=len(likes),
@@ -48,6 +103,8 @@ def _serialize_post(post: Post, current_user_id: int) -> PostResponse:
         bookmarks_count=len(bookmarks),
         liked_by_me=any(l.user_id == current_user_id for l in likes),
         bookmarked_by_me=any(b.user_id == current_user_id for b in bookmarks),
+        poll_options=poll_opts,
+        my_vote_option_id=my_vote_option_id,
         media=[serialize_media_asset(m) for m in (post.media_assets or [])],
     )
 
@@ -56,15 +113,19 @@ def _serialize_post(post: Post, current_user_id: int) -> PostResponse:
 def list_posts(
     tab: str = Query(default="all", pattern="^(all|following|bookmarks|user)$"),
     username: Optional[str] = Query(default=None),
+    community_id: Optional[int] = Query(default=None),
     q: Optional[str] = Query(default=None, max_length=100),
     current_user: User = Depends(get_verified_user),
     db: Session = Depends(get_db),
 ):
     query = db.query(Post).options(
         joinedload(Post.author),
+        joinedload(Post.community),
         joinedload(Post.likes),
         joinedload(Post.bookmarks),
         joinedload(Post.comments),
+        joinedload(Post.poll_options),
+        joinedload(Post.poll_votes),
         joinedload(Post.media_assets),
     )
 
@@ -104,16 +165,30 @@ def list_posts(
     if blocked_ids:
         query = query.filter(Post.author_id.notin_(blocked_ids))
 
-    if q and q.strip():
-        like = f"%{q.strip()}%"
-        query = query.filter(
-            (Post.title.ilike(like))
-            | (Post.content.ilike(like))
-            | (Post.category.ilike(like))
-            | (Post.tags.ilike(like))
-        )
+    if community_id is not None:
+        query = query.filter(Post.community_id == community_id)
 
-    posts = query.order_by(Post.created_at.desc(), Post.id.desc()).limit(100).all()
+    if q and q.strip():
+        raw_q = q.strip()
+        if raw_q.startswith("#") and len(raw_q) > 1:
+            tag_term = raw_q.lstrip("#")
+            like = f"%{tag_term}%"
+            query = query.filter((Post.tags.ilike(like)) | (Post.content.ilike(f"%#{tag_term}%")))
+        else:
+            like = f"%{raw_q}%"
+            query = query.filter(
+                (Post.title.ilike(like))
+                | (Post.content.ilike(like))
+                | (Post.category.ilike(like))
+                | (Post.tags.ilike(like))
+            )
+
+    order_cols = (
+        (Post.is_pinned.desc(), Post.created_at.desc(), Post.id.desc())
+        if tab == "user"
+        else (Post.created_at.desc(), Post.id.desc())
+    )
+    posts = query.order_by(*order_cols).limit(100).all()
     return [_serialize_post(p, current_user.id) for p in posts]
 
 
@@ -162,18 +237,41 @@ def create_post(
                 detail="Only 1 video allowed per post",
             )
 
+    cleaned_poll = [o.strip()[:140] for o in (payload.poll_options or []) if o and o.strip()]
+    if cleaned_poll and len(cleaned_poll) < 2:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Polls require at least 2 options",
+        )
+    if len(cleaned_poll) > 5:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Polls support at most 5 options",
+        )
+    if payload.community_id is not None:
+        if not db.query(Community.id).filter(Community.id == payload.community_id).first():
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Community not found"
+            )
+
     post = Post(
         author_id=current_user.id,
         title=payload.title.strip(),
         content=content_clean,
         category=payload.category.strip() or "Achievement",
         tags=payload.tags.strip(),
+        community_id=payload.community_id,
     )
     db.add(post)
     db.flush()
 
+    for opt_text in cleaned_poll:
+        db.add(PollOption(post_id=post.id, text=opt_text))
+
     for asset in assets:
         asset.post_id = post.id
+
+    _notify_mentions(db, f"{post.title} {post.content}", current_user, post.id)
 
     if payload.share_to_story and assets:
         now = utcnow()
@@ -195,12 +293,127 @@ def create_post(
         db.query(Post)
         .options(
             joinedload(Post.author),
+            joinedload(Post.community),
             joinedload(Post.likes),
             joinedload(Post.bookmarks),
             joinedload(Post.comments),
+            joinedload(Post.poll_options),
+            joinedload(Post.poll_votes),
             joinedload(Post.media_assets),
         )
         .filter(Post.id == post.id)
+        .first()
+    )
+    return _serialize_post(loaded, current_user.id)
+
+
+@router.put("/{post_id}", response_model=PostResponse)
+def update_post(
+    post_id: int,
+    payload: PostUpdateRequest,
+    current_user: User = Depends(get_verified_user),
+    db: Session = Depends(get_db),
+):
+    post = db.query(Post).filter(Post.id == post_id).first()
+    if not post:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Post not found")
+    if post.author_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only edit your own posts",
+        )
+    if payload.title is not None:
+        post.title = payload.title.strip()
+    if payload.content is not None:
+        post.content = payload.content.strip()
+    if payload.category is not None:
+        post.category = payload.category.strip() or "Achievement"
+    if payload.tags is not None:
+        post.tags = payload.tags.strip()
+    db.commit()
+
+    loaded = (
+        db.query(Post)
+        .options(
+            joinedload(Post.author),
+            joinedload(Post.community),
+            joinedload(Post.likes),
+            joinedload(Post.bookmarks),
+            joinedload(Post.comments),
+            joinedload(Post.poll_options),
+            joinedload(Post.poll_votes),
+            joinedload(Post.media_assets),
+        )
+        .filter(Post.id == post.id)
+        .first()
+    )
+    return _serialize_post(loaded, current_user.id)
+
+
+@router.post("/{post_id}/pin")
+def toggle_pin_post(
+    post_id: int,
+    current_user: User = Depends(get_verified_user),
+    db: Session = Depends(get_db),
+):
+    post = db.query(Post).filter(Post.id == post_id).first()
+    if not post:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Post not found")
+    if post.author_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only pin your own posts",
+        )
+    new_pinned = not bool(post.is_pinned)
+    if new_pinned:
+        db.query(Post).filter(
+            Post.author_id == current_user.id, Post.id != post.id
+        ).update({Post.is_pinned: False})
+    post.is_pinned = new_pinned
+    db.commit()
+    return {"is_pinned": new_pinned}
+
+
+@router.post("/{post_id}/vote", response_model=PostResponse)
+def vote_poll(
+    post_id: int,
+    payload: PollVoteRequest,
+    current_user: User = Depends(get_verified_user),
+    db: Session = Depends(get_db),
+):
+    option = (
+        db.query(PollOption)
+        .filter(PollOption.id == payload.option_id, PollOption.post_id == post_id)
+        .first()
+    )
+    if not option:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Poll option not found"
+        )
+    existing = (
+        db.query(PollVote)
+        .filter(PollVote.post_id == post_id, PollVote.user_id == current_user.id)
+        .first()
+    )
+    if existing:
+        existing.option_id = option.id
+    else:
+        db.add(PollVote(post_id=post_id, option_id=option.id, user_id=current_user.id))
+    db.commit()
+
+    loaded = (
+        db.query(Post)
+        .options(
+            joinedload(Post.author),
+            joinedload(Post.community),
+            joinedload(Post.likes),
+            joinedload(Post.bookmarks),
+            joinedload(Post.comments),
+            joinedload(Post.poll_options),
+            joinedload(Post.poll_votes),
+            joinedload(Post.media_assets),
+        )
+        .filter(Post.id == post_id)
         .first()
     )
     return _serialize_post(loaded, current_user.id)
@@ -354,6 +567,13 @@ def add_comment(
                 message=f"{current_user.full_name} commented on \"{post.title[:48]}\"",
             )
         )
+    _notify_mentions(
+        db,
+        comment.content,
+        current_user,
+        post.id,
+        exclude_user_ids={post.author_id},
+    )
     db.commit()
     db.refresh(comment)
 

@@ -1086,4 +1086,90 @@ def test_batch1_messaging_and_stories(client):
     assert "Awesome view!" in s_reply.json()["content"]
 
 
+def test_batch2_communities_polls_edit_pin_mentions(client):
+    suffix = uuid.uuid4().hex[:8]
+    u1 = _register_and_verify(client, f"b2a_{suffix}")
+    u2 = _register_and_verify(client, f"b2b_{suffix}")
+    h1 = {"Authorization": f"Bearer {u1['token']}"}
+    h2 = {"Authorization": f"Bearer {u2['token']}"}
+
+    # 1. Communities list (seeded) + create + join
+    comms = client.get("/api/communities", headers=h1)
+    assert comms.status_code == 200
+    assert len(comms.json()) >= 4
+
+    new_comm = client.post(
+        "/api/communities",
+        json={"name": f"Cloud Club {suffix}", "description": "Cloud & DevOps", "category": "Club"},
+        headers=h1,
+    )
+    assert new_comm.status_code == 201
+    comm_id = new_comm.json()["id"]
+    assert new_comm.json()["joined_by_me"] is True
+
+    join_res = client.post(f"/api/communities/{comm_id}/join", headers=h2)
+    assert join_res.status_code == 200
+    assert join_res.json()["joined"] is True
+    assert join_res.json()["members_count"] == 2
+
+    # 2. Post with Poll + Community + @mention + #hashtag
+    post_res = client.post(
+        "/api/posts",
+        json={
+            "title": f"Study Session {suffix}",
+            "content": f"Hey @{u2['user']['username']} vote on time #StudySession{suffix}",
+            "category": "Project",
+            "tags": f"StudySession{suffix}",
+            "community_id": comm_id,
+            "poll_options": ["5 PM", "7 PM"],
+        },
+        headers=h1,
+    )
+    assert post_res.status_code == 201
+    post_data = post_res.json()
+    post_id = post_data["id"]
+    assert post_data["community_id"] == comm_id
+    assert len(post_data["poll_options"]) == 2
+
+    # Mention notification delivered to u2
+    u2_notifs = client.get("/api/notifications", headers=h2).json()
+    assert any(n["type"] == "mention" and n["reference_id"] == post_id for n in u2_notifs)
+
+    # Hashtag & community filtering
+    by_tag = client.get(f"/api/posts?tab=all&q=%23StudySession{suffix}", headers=h2).json()
+    assert any(p["id"] == post_id for p in by_tag)
+    by_comm = client.get(f"/api/posts?tab=all&community_id={comm_id}", headers=h2).json()
+    assert any(p["id"] == post_id for p in by_comm)
+
+    # Poll voting
+    opt_id = post_data["poll_options"][0]["id"]
+    vote_res = client.post(
+        f"/api/posts/{post_id}/vote",
+        json={"option_id": opt_id},
+        headers=h2,
+    )
+    assert vote_res.status_code == 200
+    assert vote_res.json()["my_vote_option_id"] == opt_id
+    assert vote_res.json()["poll_options"][0]["votes_count"] == 1
+
+    # 3. Edit post & Pin to profile
+    edit_res = client.put(
+        f"/api/posts/{post_id}",
+        json={"title": f"Updated Session {suffix}"},
+        headers=h1,
+    )
+    assert edit_res.status_code == 200
+    assert edit_res.json()["title"] == f"Updated Session {suffix}"
+
+    pin_res = client.post(f"/api/posts/{post_id}/pin", headers=h1)
+    assert pin_res.status_code == 200
+    assert pin_res.json()["is_pinned"] is True
+
+    user_posts = client.get(
+        f"/api/posts?tab=user&username={u1['user']['username']}", headers=h2
+    ).json()
+    assert user_posts[0]["id"] == post_id
+    assert user_posts[0]["is_pinned"] is True
+
+
 

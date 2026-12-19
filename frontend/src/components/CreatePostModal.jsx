@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
-import { Award, Camera, Image as ImageIcon, Loader2, Sparkles, Video, X } from "lucide-react";
+import { Award, BarChart2, Camera, Image as ImageIcon, Loader2, Plus, Sparkles, Video, X } from "lucide-react";
 import { apiFetch, uploadMediaFile } from "../utils/api";
 import { prefersReducedMotion } from "../utils/theme";
 import CameraCaptureModal from "./CameraCaptureModal";
@@ -25,6 +25,10 @@ export default function CreatePostModal({ open, onClose, onCreated }) {
   const [tags, setTags] = useState("");
   const [attachments, setAttachments] = useState([]); // { id, file, type, previewUrl, progress }
   const [shareToStory, setShareToStory] = useState(false);
+  const [showPoll, setShowPoll] = useState(false);
+  const [pollOptions, setPollOptions] = useState(["", ""]);
+  const [communities, setCommunities] = useState([]);
+  const [communityId, setCommunityId] = useState("");
   const [cameraOpen, setCameraOpen] = useState(false);
   const [posting, setPosting] = useState(false);
   const [overallProgress, setOverallProgress] = useState(0);
@@ -34,6 +38,13 @@ export default function CreatePostModal({ open, onClose, onCreated }) {
   const imageInputRef = useRef(null);
   const videoInputRef = useRef(null);
   const mobileCameraInputRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+    apiFetch("/api/communities")
+      .then((list) => setCommunities(Array.isArray(list) ? list : []))
+      .catch(() => {});
+  }, [open]);
 
   useEffect(() => {
     if (!open || prefersReducedMotion() || !cardRef.current) return;
@@ -166,6 +177,15 @@ export default function CreatePostModal({ open, onClose, onCreated }) {
         mediaIds.push(uploaded.id);
       }
 
+      const validPollOptions = showPoll
+        ? pollOptions.map((o) => o.trim()).filter(Boolean)
+        : [];
+      if (showPoll && validPollOptions.length < 2) {
+        setError("Please provide at least 2 poll options.");
+        setPosting(false);
+        return;
+      }
+
       const created = await apiFetch("/api/posts", {
         method: "POST",
         body: JSON.stringify({
@@ -175,6 +195,8 @@ export default function CreatePostModal({ open, onClose, onCreated }) {
           tags,
           media_ids: mediaIds,
           share_to_story: shareToStory && mediaIds.length > 0,
+          poll_options: validPollOptions,
+          community_id: communityId ? Number(communityId) : null,
         }),
       });
 
@@ -186,6 +208,9 @@ export default function CreatePostModal({ open, onClose, onCreated }) {
       setTags("");
       setAttachments([]);
       setShareToStory(false);
+      setShowPoll(false);
+      setPollOptions(["", ""]);
+      setCommunityId("");
       setCategory("Achievement");
       setOverallProgress(0);
       if (onCreated) onCreated(created);
@@ -379,7 +404,97 @@ export default function CreatePostModal({ open, onClose, onCreated }) {
                 <Video size={14} style={{ color: "var(--accent-ink)" }} />
                 <span>Add Video</span>
               </button>
+
+              <button
+                type="button"
+                disabled={posting}
+                onClick={() => setShowPoll((v) => !v)}
+                className="px-3 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 border cursor-pointer"
+                style={{
+                  backgroundColor: showPoll
+                    ? "var(--accent-soft)"
+                    : "var(--surface-elevated)",
+                  borderColor: showPoll
+                    ? "var(--accent-border)"
+                    : "var(--border)",
+                  color: showPoll ? "var(--accent-ink)" : "var(--text-primary)",
+                }}
+              >
+                <BarChart2 size={14} />
+                <span>{showPoll ? "Remove Poll" : "Add Poll"}</span>
+              </button>
             </div>
+
+            {communities.length > 0 && (
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold" style={{ color: "var(--text-secondary)" }}>
+                  Post to Community (optional)
+                </label>
+                <select
+                  value={communityId}
+                  onChange={(e) => setCommunityId(e.target.value)}
+                  className="cc-input w-full px-3 py-2 text-xs rounded-xl"
+                >
+                  <option value="">General Campus Feed</option>
+                  {communities.map((c) => (
+                    <option key={c.id} value={String(c.id)}>
+                      {c.name} ({c.category})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {showPoll && (
+              <div
+                className="p-3 rounded-xl border space-y-2"
+                style={{
+                  backgroundColor: "var(--surface-elevated)",
+                  borderColor: "var(--border)",
+                }}
+              >
+                <div className="text-xs font-semibold">Poll Options</div>
+                {pollOptions.map((opt, idx) => (
+                  <div key={idx} className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={opt}
+                      onChange={(e) =>
+                        setPollOptions((prev) =>
+                          prev.map((item, i) => (i === idx ? e.target.value : item))
+                        )
+                      }
+                      placeholder={`Option ${idx + 1}`}
+                      maxLength={140}
+                      className="cc-input flex-1 px-3 py-1.5 text-xs rounded-xl"
+                    />
+                    {pollOptions.length > 2 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPollOptions((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                        className="p-1 text-rose-500 cursor-pointer"
+                        aria-label="Remove poll option"
+                      >
+                        <X size={14} />
+                      </button>
+                    )}
+                  </div>
+                ))}
+                {pollOptions.length < 5 && (
+                  <button
+                    type="button"
+                    onClick={() => setPollOptions((prev) => [...prev, ""])}
+                    className="text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                    style={{ color: "var(--brand-teal)" }}
+                  >
+                    <Plus size={13} />
+                    <span>Add option</span>
+                  </button>
+                )}
+              </div>
+            )}
 
             {attachments.length > 0 && (
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">

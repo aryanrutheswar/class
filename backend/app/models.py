@@ -114,10 +114,15 @@ class Post(Base):
     content = Column(Text, nullable=False)
     category = Column(String(40), nullable=False, default="Achievement")
     tags = Column(String(255), nullable=False, default="")
+    is_pinned = Column(Boolean, nullable=False, default=False, server_default="0")
+    community_id = Column(
+        Integer, ForeignKey("communities.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     created_at = Column(DateTime, nullable=False, default=utcnow, index=True)
     updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
 
     author = relationship("User", back_populates="posts")
+    community = relationship("Community", back_populates="posts")
     likes = relationship("PostLike", back_populates="post", cascade="all, delete-orphan")
     bookmarks = relationship(
         "PostBookmark", back_populates="post", cascade="all, delete-orphan"
@@ -125,12 +130,95 @@ class Post(Base):
     comments = relationship(
         "Comment", back_populates="post", cascade="all, delete-orphan"
     )
+    poll_options = relationship(
+        "PollOption",
+        back_populates="post",
+        order_by="PollOption.id.asc()",
+        cascade="all, delete-orphan",
+    )
+    poll_votes = relationship(
+        "PollVote", back_populates="post", cascade="all, delete-orphan"
+    )
     media_assets = relationship(
         "MediaAsset",
         back_populates="post",
         order_by="MediaAsset.id.asc()",
         cascade="all, delete-orphan",
     )
+
+
+class Community(Base):
+    __tablename__ = "communities"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(80), unique=True, nullable=False)
+    slug = Column(String(90), unique=True, nullable=False, index=True)
+    description = Column(String(300), nullable=False, default="")
+    category = Column(String(40), nullable=False, default="Club")
+    created_by = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+
+    members = relationship(
+        "CommunityMember", back_populates="community", cascade="all, delete-orphan"
+    )
+    posts = relationship("Post", back_populates="community")
+
+
+class CommunityMember(Base):
+    __tablename__ = "community_members"
+    __table_args__ = (
+        UniqueConstraint("community_id", "user_id", name="uq_community_member_pair"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    community_id = Column(
+        Integer, ForeignKey("communities.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    joined_at = Column(DateTime, nullable=False, default=utcnow)
+
+    community = relationship("Community", back_populates="members")
+    user = relationship("User")
+
+
+class PollOption(Base):
+    __tablename__ = "poll_options"
+
+    id = Column(Integer, primary_key=True, index=True)
+    post_id = Column(
+        Integer, ForeignKey("posts.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    text = Column(String(140), nullable=False)
+
+    post = relationship("Post", back_populates="poll_options")
+    votes = relationship("PollVote", back_populates="option", cascade="all, delete-orphan")
+
+
+class PollVote(Base):
+    __tablename__ = "poll_votes"
+    __table_args__ = (
+        UniqueConstraint("post_id", "user_id", name="uq_poll_vote_post_user"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    post_id = Column(
+        Integer, ForeignKey("posts.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    option_id = Column(
+        Integer, ForeignKey("poll_options.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+
+    post = relationship("Post", back_populates="poll_votes")
+    option = relationship("PollOption", back_populates="votes")
+    user = relationship("User")
 
 
 class PostLike(Base):

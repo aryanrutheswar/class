@@ -223,6 +223,33 @@ class ConfirmUploadRequest(BaseModel):
 
 # ---------- Posts & Comments ----------
 
+class PollOptionResponse(BaseModel):
+    id: int
+    text: str
+    votes_count: int = 0
+
+
+class PollVoteRequest(BaseModel):
+    option_id: int
+
+
+class CommunityCreateRequest(BaseModel):
+    name: str = Field(min_length=2, max_length=80)
+    description: str = Field(default="", max_length=300)
+    category: str = Field(default="Club", max_length=40)
+
+
+class CommunityResponse(BaseModel):
+    id: int
+    name: str
+    slug: str
+    description: str
+    category: str
+    members_count: int = 0
+    joined_by_me: bool = False
+    created_at: datetime
+
+
 class PostCreateRequest(BaseModel):
     title: str = Field(min_length=3, max_length=180)
     content: str = Field(default="", max_length=4000)
@@ -230,6 +257,15 @@ class PostCreateRequest(BaseModel):
     tags: str = Field(default="", max_length=255)
     media_ids: List[int] = Field(default_factory=list)
     share_to_story: bool = False
+    poll_options: List[str] = Field(default_factory=list)
+    community_id: Optional[int] = None
+
+
+class PostUpdateRequest(BaseModel):
+    title: Optional[str] = Field(default=None, min_length=3, max_length=180)
+    content: Optional[str] = Field(default=None, max_length=4000)
+    category: Optional[str] = Field(default=None, max_length=40)
+    tags: Optional[str] = Field(default=None, max_length=255)
 
 
 class StoryCreateRequest(BaseModel):
@@ -277,6 +313,9 @@ class PostResponse(BaseModel):
     content: str
     category: str
     tags: str
+    is_pinned: bool = False
+    community_id: Optional[int] = None
+    community_name: Optional[str] = None
     created_at: datetime
     author: UserSummary
     likes_count: int
@@ -284,6 +323,8 @@ class PostResponse(BaseModel):
     bookmarks_count: int
     liked_by_me: bool
     bookmarked_by_me: bool
+    poll_options: List[PollOptionResponse] = Field(default_factory=list)
+    my_vote_option_id: Optional[int] = None
     media: List[MediaAssetResponse] = Field(default_factory=list)
 
 
