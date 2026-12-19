@@ -9,6 +9,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
 )
 from sqlalchemy.dialects.mysql import MEDIUMTEXT
 from sqlalchemy.orm import deferred, relationship
@@ -114,7 +115,7 @@ class Post(Base):
     content = Column(Text, nullable=False)
     category = Column(String(40), nullable=False, default="Achievement")
     tags = Column(String(255), nullable=False, default="")
-    is_pinned = Column(Boolean, nullable=False, default=False, server_default="0")
+    is_pinned = Column(Boolean, nullable=False, default=False, server_default=false())
     community_id = Column(
         Integer, ForeignKey("communities.id", ondelete="SET NULL"), nullable=True, index=True
     )
@@ -347,7 +348,7 @@ class Message(Base):
     shared_post_id = Column(
         Integer, ForeignKey("posts.id", ondelete="SET NULL"), nullable=True, index=True
     )
-    is_deleted = Column(Boolean, nullable=False, default=False, server_default="0")
+    is_deleted = Column(Boolean, nullable=False, default=False, server_default=false())
     created_at = Column(DateTime, nullable=False, default=utcnow, index=True)
 
     conversation = relationship("Conversation", back_populates="messages")

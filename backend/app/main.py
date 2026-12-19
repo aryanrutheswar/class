@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from app.config import get_settings
 from app.database import Base, engine
 import app.models  # noqa: F401
+from app.schema_sync import ensure_batch_features_schema
 from app.routers import (
     auth,
     chat,
@@ -28,6 +29,7 @@ settings = get_settings()
 async def lifespan(_app: FastAPI):
     if settings.auto_create_schema:
         Base.metadata.create_all(bind=engine)
+    ensure_batch_features_schema(engine)
     yield
 
 
