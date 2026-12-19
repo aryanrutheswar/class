@@ -470,49 +470,55 @@ export default function Layout({
             )}
           </div>
         </div>
-        {mobileMenuOpen && (
-          <div
-            className="md:hidden border-t px-3 py-2.5 space-y-1 shadow-lg"
-            style={{
-              backgroundColor: "var(--surface)",
-              borderColor: "var(--border)",
-            }}
-          >
-            {sideNavItems.map((item) => {
-              const Icon = item.icon;
-              return (
-                <NavLink
-                  key={`mob-drawer-${item.label}`}
-                  to={item.to}
-                  end={item.end}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold"
-                  style={({ isActive }) => ({
-                    backgroundColor: isActive ? "var(--accent-soft)" : "transparent",
-                    color: isActive ? "var(--text-primary)" : "var(--text-secondary)",
-                  })}
-                >
-                  <span className="flex items-center gap-2.5">
-                    <Icon size={16} style={{ color: "var(--brand-teal)" }} />
-                    <span>{item.label}</span>
-                  </span>
-                  {item.badge > 0 && (
-                    <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">
-                      {item.badge > 99 ? "99+" : item.badge}
+        <div
+          className={`md:hidden grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            mobileMenuOpen
+              ? "grid-rows-[1fr] opacity-100 border-t shadow-lg"
+              : "grid-rows-[0fr] opacity-0 pointer-events-none"
+          }`}
+          style={{
+            backgroundColor: "var(--surface)",
+            borderColor: "var(--border)",
+          }}
+        >
+          <div className="overflow-hidden">
+            <div className="px-3 py-2.5 space-y-1">
+              {sideNavItems.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <NavLink
+                    key={`mob-drawer-${item.label}`}
+                    to={item.to}
+                    end={item.end}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold"
+                    style={({ isActive }) => ({
+                      backgroundColor: isActive ? "var(--accent-soft)" : "transparent",
+                      color: isActive ? "var(--text-primary)" : "var(--text-secondary)",
+                    })}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Icon size={16} style={{ color: "var(--brand-teal)" }} />
+                      <span>{item.label}</span>
                     </span>
-                  )}
-                </NavLink>
-              );
-            })}
+                    {item.badge > 0 && (
+                      <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">
+                        {item.badge > 99 ? "99+" : item.badge}
+                      </span>
+                    )}
+                  </NavLink>
+                );
+              })}
+            </div>
           </div>
-        )}
+        </div>
       </header>
 
       {/* Main Workspace Grid */}
       <div className="flex-1 w-full flex min-w-0">
         {/* Left Teal-Blue Sidebar (Expanded or Compact Icon Rail) */}
         <aside
-          className={`hidden md:flex shrink-0 flex-col justify-between gap-4 transition-all duration-200 ${
+          className={`hidden md:flex shrink-0 flex-col justify-between gap-4 overflow-hidden transition-[width,padding] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
             sidebarOpen ? "md:w-20 lg:w-64 p-3 lg:p-4" : "md:w-20 p-3"
           }`}
           style={{ backgroundColor: "var(--brand-teal)" }}
@@ -526,57 +532,67 @@ export default function Layout({
                 aria-label={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
                 title={sidebarOpen ? "Collapse menu" : "Expand menu"}
               >
-                <Menu01Icon size={16} />
+                <Menu01Icon size={16} isOpen={sidebarOpen} />
               </button>
             </div>
             {/* Student Profile Card */}
-            {user && sidebarOpen && (
+            {user && (
               <div
-                className="hidden lg:block rounded-2xl p-3.5 shadow-sm border theme-transition"
-                style={{
-                  backgroundColor: "var(--surface)",
-                  borderColor: "var(--border)",
-                }}
+                className={`hidden lg:grid transition-[grid-template-rows,opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  sidebarOpen
+                    ? "grid-rows-[1fr] opacity-100 translate-y-0"
+                    : "grid-rows-[0fr] opacity-0 -translate-y-1 pointer-events-none"
+                }`}
               >
-                <div className="flex items-center gap-3">
-                  <div className="relative shrink-0">
-                    <Avatar name={user.full_name} src={user.avatar_url} size="md" highlight />
-                    <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-sm font-bold truncate" style={{ color: "var(--text-primary)" }}>
-                      {user.full_name}
+                <div className="overflow-hidden">
+                  <div
+                    className="rounded-2xl p-3.5 shadow-sm border theme-transition"
+                    style={{
+                      backgroundColor: "var(--surface)",
+                      borderColor: "var(--border)",
+                    }}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="relative shrink-0">
+                        <Avatar name={user.full_name} src={user.avatar_url} size="md" highlight />
+                        <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-sm font-bold truncate" style={{ color: "var(--text-primary)" }}>
+                          {user.full_name}
+                        </div>
+                        <div className="text-[11px] truncate" style={{ color: "var(--text-secondary)" }}>
+                          {[user.major, user.graduation_year ? `Class of ${user.graduation_year}` : ""]
+                            .filter(Boolean)
+                            .join(" • ") || `@${user.username}`}
+                        </div>
+                        <Link
+                          to={`/profile/${user.username}`}
+                          className="text-[11px] font-semibold inline-flex items-center gap-1 mt-0.5 hover:underline"
+                          style={{ color: "var(--brand-teal)" }}
+                        >
+                          View Profile →
+                        </Link>
+                      </div>
                     </div>
-                    <div className="text-[11px] truncate" style={{ color: "var(--text-secondary)" }}>
-                      {[user.major, user.graduation_year ? `Class of ${user.graduation_year}` : ""]
-                        .filter(Boolean)
-                        .join(" • ") || `@${user.username}`}
-                    </div>
-                    <Link
-                      to={`/profile/${user.username}`}
-                      className="text-[11px] font-semibold inline-flex items-center gap-1 mt-0.5 hover:underline"
-                      style={{ color: "var(--brand-teal)" }}
+                    <div
+                      className="grid grid-cols-3 gap-1 mt-3 pt-2.5 border-t text-center"
+                      style={{ borderColor: "var(--border-subtle)" }}
                     >
-                      View Profile →
-                    </Link>
+                      <Link to={`/profile/${user.username}`} className="hover:opacity-80">
+                        <div className="text-xs font-bold">{myStats.posts_count}</div>
+                        <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>Posts</div>
+                      </Link>
+                      <Link to={`/profile/${user.username}`} className="hover:opacity-80">
+                        <div className="text-xs font-bold">{myStats.followers_count}</div>
+                        <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>Followers</div>
+                      </Link>
+                      <Link to={`/profile/${user.username}`} className="hover:opacity-80">
+                        <div className="text-xs font-bold">{myStats.following_count}</div>
+                        <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>Following</div>
+                      </Link>
+                    </div>
                   </div>
-                </div>
-                <div
-                  className="grid grid-cols-3 gap-1 mt-3 pt-2.5 border-t text-center"
-                  style={{ borderColor: "var(--border-subtle)" }}
-                >
-                  <Link to={`/profile/${user.username}`} className="hover:opacity-80">
-                    <div className="text-xs font-bold">{myStats.posts_count}</div>
-                    <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>Posts</div>
-                  </Link>
-                  <Link to={`/profile/${user.username}`} className="hover:opacity-80">
-                    <div className="text-xs font-bold">{myStats.followers_count}</div>
-                    <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>Followers</div>
-                  </Link>
-                  <Link to={`/profile/${user.username}`} className="hover:opacity-80">
-                    <div className="text-xs font-bold">{myStats.following_count}</div>
-                    <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>Following</div>
-                  </Link>
                 </div>
               </div>
             )}
@@ -620,9 +636,13 @@ export default function Layout({
                   >
                     <span className="flex items-center gap-2.5 min-w-0">
                       <Icon size={17} style={{ color: "var(--brand-teal)" }} className={`shrink-0 cc-nav-icon ${item.iconClass || ""}`} />
-                      {sidebarOpen && (
-                        <span className="hidden lg:inline truncate">{item.label}</span>
-                      )}
+                      <span
+                        className={`hidden lg:inline-block truncate overflow-hidden transition-[max-width,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                          sidebarOpen ? "max-w-[160px] opacity-100" : "max-w-0 opacity-0"
+                        }`}
+                      >
+                        {item.label}
+                      </span>
                     </span>
                     {item.badge > 0 && sidebarOpen && (
                       <span className="hidden lg:flex min-w-[20px] h-5 px-1.5 rounded-full bg-rose-500 text-white text-[10px] font-bold items-center justify-center">
@@ -635,33 +655,41 @@ export default function Layout({
             </nav>
 
             {/* Bottom Community CTA Card */}
-            {sidebarOpen && (
             <div
-              className="hidden lg:block rounded-2xl p-4 text-center space-y-2.5 shadow-sm theme-transition"
-              style={{ backgroundColor: "var(--surface)" }}
+              className={`hidden lg:grid transition-[grid-template-rows,opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                sidebarOpen
+                  ? "grid-rows-[1fr] opacity-100 translate-y-0"
+                  : "grid-rows-[0fr] opacity-0 translate-y-1 pointer-events-none"
+              }`}
             >
-              <div
-                className="w-10 h-10 rounded-xl mx-auto flex items-center justify-center"
-                style={{ backgroundColor: "rgba(18, 126, 162, 0.12)", color: "var(--brand-teal)" }}
-              >
-                <GraduationCap size={20} />
-              </div>
-              <div>
-                <div className="text-xs font-bold" style={{ color: "var(--brand-teal-deep)" }}>
-                  Build. Connect. Grow.
+              <div className="overflow-hidden">
+                <div
+                  className="rounded-2xl p-4 text-center space-y-2.5 shadow-sm theme-transition"
+                  style={{ backgroundColor: "var(--surface)" }}
+                >
+                  <div
+                    className="w-10 h-10 rounded-xl mx-auto flex items-center justify-center"
+                    style={{ backgroundColor: "rgba(18, 126, 162, 0.12)", color: "var(--brand-teal)" }}
+                  >
+                    <GraduationCap size={20} />
+                  </div>
+                  <div>
+                    <div className="text-xs font-bold" style={{ color: "var(--brand-teal-deep)" }}>
+                      Build. Connect. Grow.
+                    </div>
+                    <div className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
+                      Together at UniCrew
+                    </div>
+                  </div>
+                  <Link
+                    to="/explore"
+                    className="cc-btn-accent w-full py-2 px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1"
+                  >
+                    <span>Join Communities →</span>
+                  </Link>
                 </div>
-                <div className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                  Together at UniCrew
-                </div>
               </div>
-              <Link
-                to="/explore"
-                className="cc-btn-accent w-full py-2 px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1"
-              >
-                <span>Join Communities →</span>
-              </Link>
             </div>
-            )}
           </div>
         </aside>
 
