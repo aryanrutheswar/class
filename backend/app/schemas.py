@@ -245,8 +245,13 @@ class StoryResponse(BaseModel):
     media: MediaAssetResponse
     post_id: Optional[int] = None
     caption: str
+    views_count: int = 0
     created_at: datetime
     expires_at: datetime
+
+
+class StoryReplyRequest(BaseModel):
+    content: str = Field(min_length=1, max_length=1000)
 
 
 class StoryGroupResponse(BaseModel):
@@ -290,12 +295,46 @@ class ConversationCreateRequest(BaseModel):
     is_group: bool = False
 
 
+class SharedPostPreview(BaseModel):
+    id: int
+    title: str
+    content: str
+    category: str
+    author: UserSummary
+    thumb_url: Optional[str] = None
+
+
+class MessageReplyPreview(BaseModel):
+    id: int
+    sender_id: int
+    sender_name: str
+    content: str
+    message_type: str
+    is_deleted: bool = False
+
+
+class MessageReactionSummary(BaseModel):
+    emoji: str
+    count: int
+    reacted_by_me: bool = False
+
+
+class MessageReactionRequest(BaseModel):
+    emoji: str = Field(min_length=1, max_length=16)
+
+
+class ReadReceiptRequest(BaseModel):
+    last_read_message_id: int = Field(ge=1)
+
+
 class MessageCreateRequest(BaseModel):
     content: str = Field(default="", max_length=4000)
     message_type: Literal["text", "voice", "image", "video"] = "text"
     voice_duration_sec: Optional[int] = Field(default=None, ge=1, le=300)
     audio_data: Optional[str] = None
     media_ids: List[int] = Field(default_factory=list)
+    reply_to_id: Optional[int] = None
+    shared_post_id: Optional[int] = None
 
 
 class MessageResponse(BaseModel):
@@ -308,6 +347,11 @@ class MessageResponse(BaseModel):
     voice_duration_sec: Optional[int] = None
     audio_data: Optional[str] = None
     media: List[MediaAssetResponse] = Field(default_factory=list)
+    reply_to: Optional[MessageReplyPreview] = None
+    shared_post: Optional[SharedPostPreview] = None
+    is_deleted: bool = False
+    reactions: List[MessageReactionSummary] = Field(default_factory=list)
+    read_by_other: bool = False
     created_at: datetime
 
 

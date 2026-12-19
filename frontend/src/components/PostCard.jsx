@@ -194,18 +194,7 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
     if (selectedConvIds.length === 0 || sendingShare) return;
     setSendingShare(true);
     setShareError("");
-    const profileUrl = `${window.location.origin}/profile/${post.author.username}`;
-    const postSnippet = [
-      post.title ? `📌 ${post.title}` : null,
-      post.content ? post.content.slice(0, 240) : null,
-      `Shared post by ${post.author.full_name} (@${post.author.username})`,
-      profileUrl,
-    ]
-      .filter(Boolean)
-      .join("\n");
-    const finalContent = shareNote.trim()
-      ? `${shareNote.trim()}\n\n${postSnippet}`
-      : postSnippet;
+    const finalContent = shareNote.trim() || "Shared a post";
 
     try {
       await Promise.all(
@@ -227,6 +216,7 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
             body: JSON.stringify({
               content: finalContent,
               message_type: "text",
+              shared_post_id: post.id,
             }),
           });
         })

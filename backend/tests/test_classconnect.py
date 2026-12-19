@@ -952,4 +952,115 @@ def test_account_deactivate_and_permanent_delete(client):
         db.close()
 
 
+def test_batch1_messaging_and_stories(client):
+    import base64
+
+    suffix = uuid.uuid4().hex[:8]
+    u1 = _register_and_verify(client, f"b1a_{suffix}")
+    u2 = _register_and_verify(client, f"b1b_{suffix}")
+    h1 = {"Authorization": f"Bearer {u1['token']}"}
+    h2 = {"Authorization": f"Bearer {u2['token']}"}
+    png_1x1 = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII="
+    )
+
+    # Create post by u1 and share it to DM with u2
+    p = client.post(
+        "/api/posts",
+        json={"title": "Batch 1 Post", "content": "Check this out", "category": "Project"},
+        headers=h1,
+    )
+    assert p.status_code == 201
+    post_id = p.json()["id"]
+
+    conv = client.post(
+        "/api/conversations",
+        json={"member_ids": [u2["user"]["id"]], "is_group": False},
+        headers=h1,
+    )
+    assert conv.status_code == 201
+    conv_id = conv.json()["id"]
+
+    shared_msg = client.post(
+        f"/api/conversations/{conv_id}/messages",
+        json={"content": "Look at this", "message_type": "text", "shared_post_id": post_id},
+        headers=h1,
+    )
+    assert shared_msg.status_code == 201
+    assert shared_msg.json()["shared_post"]["id"] == post_id
+    m1_id = shared_msg.json()["id"]
+
+    # Reply to message + reaction + read receipt + unsend
+    reply_msg = client.post(
+        f"/api/conversations/{conv_id}/messages",
+        json={"content": "Nice!", "message_type": "text", "reply_to_id": m1_id},
+        headers=h2,
+    )
+    assert reply_msg.status_code == 201
+    assert reply_msg.json()["reply_to"]["id"] == m1_id
+    m2_id = reply_msg.json()["id"]
+
+    react = client.post(
+        f"/api/conversations/{conv_id}/messages/{m1_id}/reactions",
+        json={"emoji": "👍"},
+        headers=h2,
+    )
+    assert react.status_code == 200
+    assert react.json()[0]["emoji"] == "👍"
+    assert react.json()[0]["count"] == 1
+
+    read_res = client.post(
+        f"/api/conversations/{conv_id}/read",
+        json={"last_read_message_id": m1_id},
+        headers=h2,
+    )
+    assert read_res.status_code == 200
+
+    msgs_u1 = client.get(f"/api/conversations/{conv_id}/messages", headers=h1).json()
+    m1_loaded = next(m for m in msgs_u1 if m["id"] == m1_id)
+    assert m1_loaded["read_by_other"] is True
+
+    # Unsend m2 by u2
+    del_res = client.delete(
+        f"/api/conversations/{conv_id}/messages/{m2_id}",
+        headers=h2,
+    )
+    assert del_res.status_code == 200
+    msgs_after_del = client.get(f"/api/conversations/{conv_id}/messages", headers=h1).json()
+    m2_loaded = next(m for m in msgs_after_del if m["id"] == m2_id)
+    assert m2_loaded["is_deleted"] is True
+
+    # Online endpoint works
+    assert client.get("/api/conversations/online", headers=h1).status_code == 200
+
+    # Story view + viewers + story reply to DM
+    story_media = client.post(
+        "/api/media/upload",
+        data={"scope": "story"},
+        files={"file": ("story.png", png_1x1, "image/png")},
+        headers=h1,
+    )
+    assert story_media.status_code == 201
+    story = client.post(
+        "/api/stories",
+        json={"media_id": story_media.json()["id"], "caption": "Campus view"},
+        headers=h1,
+    )
+    assert story.status_code == 201
+    story_id = story.json()["id"]
+
+    assert client.post(f"/api/stories/{story_id}/view", headers=h2).status_code == 200
+    viewers = client.get(f"/api/stories/{story_id}/viewers", headers=h1).json()
+    assert len(viewers) == 1
+    assert viewers[0]["id"] == u2["user"]["id"]
+
+    s_reply = client.post(
+        f"/api/stories/{story_id}/reply",
+        json={"content": "Awesome view!"},
+        headers=h2,
+    )
+    assert s_reply.status_code == 200
+    assert "Awesome view!" in s_reply.json()["content"]
+
+
 

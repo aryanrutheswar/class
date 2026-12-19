@@ -1,4 +1,5 @@
 import asyncio
+from collections import defaultdict
 from typing import Dict, List, Optional
 import anyio
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect, status
@@ -11,14 +12,21 @@ from app.models import (
     ConversationMember,
     MediaAsset,
     Message,
+    MessageReaction,
     Notification,
+    Post,
     User,
 )
 from app.schemas import (
     ConversationCreateRequest,
     ConversationResponse,
     MessageCreateRequest,
+    MessageReactionRequest,
+    MessageReactionSummary,
+    MessageReplyPreview,
     MessageResponse,
+    ReadReceiptRequest,
+    SharedPostPreview,
     UserSummary,
 )
 from app.routers.users import get_blocked_user_ids
@@ -29,17 +37,78 @@ from app.websocket_manager import ws_manager
 router = APIRouter(tags=["chat"])
 
 
-def _serialize_message(msg: Message) -> MessageResponse:
+def _build_reactions_summary(
+    reactions: List[MessageReaction], current_user_id: Optional[int] = None
+) -> List[MessageReactionSummary]:
+    counts: Dict[str, int] = defaultdict(int)
+    mine: set[str] = set()
+    for r in reactions or []:
+        counts[r.emoji] += 1
+        if current_user_id is not None and r.user_id == current_user_id:
+            mine.add(r.emoji)
+    return [
+        MessageReactionSummary(emoji=emoji, count=cnt, reacted_by_me=emoji in mine)
+        for emoji, cnt in counts.items()
+    ]
+
+
+def _build_shared_post_preview(post: Optional[Post]) -> Optional[SharedPostPreview]:
+    if not post or not post.author:
+        return None
+    thumb_url: Optional[str] = None
+    for asset in post.media_assets or []:
+        if asset.media_type == "image":
+            thumb_url = serialize_media_asset(asset).url
+            break
+    return SharedPostPreview(
+        id=post.id,
+        title=post.title or "",
+        content=post.content or "",
+        category=post.category or "",
+        author=UserSummary.model_validate(post.author),
+        thumb_url=thumb_url,
+    )
+
+
+def _build_reply_preview(reply_msg: Optional[Message]) -> Optional[MessageReplyPreview]:
+    if not reply_msg:
+        return None
+    sender_name = reply_msg.sender.full_name if reply_msg.sender else "Student"
+    return MessageReplyPreview(
+        id=reply_msg.id,
+        sender_id=reply_msg.sender_id,
+        sender_name=sender_name,
+        content="" if reply_msg.is_deleted else (reply_msg.content or ""),
+        message_type=reply_msg.message_type,
+        is_deleted=bool(reply_msg.is_deleted),
+    )
+
+
+def _serialize_message(
+    msg: Message,
+    current_user_id: Optional[int] = None,
+    other_last_read_id: int = 0,
+) -> MessageResponse:
+    is_deleted = bool(getattr(msg, "is_deleted", False))
     return MessageResponse(
         id=msg.id,
         conversation_id=msg.conversation_id,
         sender_id=msg.sender_id,
         sender=UserSummary.model_validate(msg.sender),
-        content=msg.content,
+        content="" if is_deleted else msg.content,
         message_type=msg.message_type,
-        voice_duration_sec=msg.voice_duration_sec,
-        audio_data=msg.audio_data,
-        media=[serialize_media_asset(m) for m in (msg.media_assets or [])],
+        voice_duration_sec=None if is_deleted else msg.voice_duration_sec,
+        audio_data=None if is_deleted else msg.audio_data,
+        media=[] if is_deleted else [serialize_media_asset(m) for m in (msg.media_assets or [])],
+        reply_to=None if is_deleted else _build_reply_preview(getattr(msg, "reply_to", None)),
+        shared_post=None if is_deleted else _build_shared_post_preview(getattr(msg, "shared_post", None)),
+        is_deleted=is_deleted,
+        reactions=[] if is_deleted else _build_reactions_summary(getattr(msg, "reactions", []), current_user_id),
+        read_by_other=(
+            current_user_id is not None
+            and msg.sender_id == current_user_id
+            and msg.id <= other_last_read_id
+        ),
         created_at=msg.created_at,
     )
 
@@ -196,6 +265,11 @@ def create_conversation(
     return _serialize_conversation(loaded, None)
 
 
+@router.get("/api/conversations/online")
+def list_online_users(current_user: User = Depends(get_verified_user)):
+    return {"online_user_ids": ws_manager.online_user_ids()}
+
+
 @router.get(
     "/api/conversations/{conversation_id}/messages",
     response_model=List[MessageResponse],
@@ -205,23 +279,31 @@ def get_messages(
     current_user: User = Depends(get_verified_user),
     db: Session = Depends(get_db),
 ):
-    membership = (
-        db.query(ConversationMember.id)
-        .filter(
-            ConversationMember.conversation_id == conversation_id,
-            ConversationMember.user_id == current_user.id,
-        )
-        .first()
+    members = (
+        db.query(ConversationMember)
+        .filter(ConversationMember.conversation_id == conversation_id)
+        .all()
     )
-    if not membership:
+    if not any(m.user_id == current_user.id for m in members):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You are not a member of this conversation",
         )
+    other_last_read_id = max(
+        ((m.last_read_message_id or 0) for m in members if m.user_id != current_user.id),
+        default=0,
+    )
     blocked_ids = get_blocked_user_ids(db, current_user.id)
     msg_q = (
         db.query(Message)
-        .options(joinedload(Message.sender), joinedload(Message.media_assets))
+        .options(
+            joinedload(Message.sender),
+            joinedload(Message.media_assets),
+            joinedload(Message.reply_to).joinedload(Message.sender),
+            joinedload(Message.shared_post).joinedload(Post.author),
+            joinedload(Message.shared_post).joinedload(Post.media_assets),
+            joinedload(Message.reactions),
+        )
         .filter(Message.conversation_id == conversation_id)
     )
     if blocked_ids:
@@ -231,7 +313,7 @@ def get_messages(
         .limit(200)
         .all()
     )
-    return [_serialize_message(m) for m in msgs]
+    return [_serialize_message(m, current_user.id, other_last_read_id) for m in msgs]
 
 
 def _persist_message_sync(
@@ -262,7 +344,12 @@ def _persist_message_sync(
     allowed_recipients = [uid for uid in member_ids if uid not in blocked_ids]
 
     media_ids = list(dict.fromkeys(payload.media_ids or []))
-    if payload.message_type == "text" and not payload.content.strip() and not media_ids:
+    if (
+        payload.message_type == "text"
+        and not payload.content.strip()
+        and not media_ids
+        and not payload.shared_post_id
+    ):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Message cannot be empty",
@@ -311,6 +398,37 @@ def _persist_message_sync(
         else ""
     )
 
+    reply_msg: Optional[Message] = None
+    if payload.reply_to_id is not None:
+        reply_msg = (
+            db.query(Message)
+            .options(joinedload(Message.sender))
+            .filter(
+                Message.id == payload.reply_to_id,
+                Message.conversation_id == conversation_id,
+            )
+            .first()
+        )
+        if not reply_msg:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Reply target message not found in this conversation",
+            )
+
+    shared_post_obj: Optional[Post] = None
+    if payload.shared_post_id is not None:
+        shared_post_obj = (
+            db.query(Post)
+            .options(joinedload(Post.author), joinedload(Post.media_assets))
+            .filter(Post.id == payload.shared_post_id)
+            .first()
+        )
+        if not shared_post_obj:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Shared post not found",
+            )
+
     msg = Message(
         conversation_id=conversation_id,
         sender_id=current_user.id,
@@ -318,6 +436,8 @@ def _persist_message_sync(
         message_type=msg_type,
         voice_duration_sec=payload.voice_duration_sec,
         audio_data=payload.audio_data,
+        reply_to_id=reply_msg.id if reply_msg else None,
+        shared_post_id=shared_post_obj.id if shared_post_obj else None,
     )
     db.add(msg)
     db.flush()
@@ -327,7 +447,7 @@ def _persist_message_sync(
 
     db.commit()
 
-    # Build response directly from in-memory objects (avoids 2 extra SELECT round-trips)
+    # Build response directly from in-memory objects (avoids extra SELECT round-trips)
     serialized = MessageResponse(
         id=msg.id,
         conversation_id=msg.conversation_id,
@@ -338,6 +458,11 @@ def _persist_message_sync(
         voice_duration_sec=msg.voice_duration_sec,
         audio_data=msg.audio_data,
         media=[serialize_media_asset(a) for a in assets],
+        reply_to=_build_reply_preview(reply_msg),
+        shared_post=_build_shared_post_preview(shared_post_obj),
+        is_deleted=False,
+        reactions=[],
+        read_by_other=False,
         created_at=msg.created_at,
     )
     return allowed_recipients, serialized
@@ -369,6 +494,188 @@ async def send_message(
     return serialized
 
 
+@router.delete("/api/conversations/{conversation_id}/messages/{message_id}")
+async def delete_message(
+    conversation_id: int,
+    message_id: int,
+    current_user: User = Depends(get_verified_user),
+    db: Session = Depends(get_db),
+):
+    msg = (
+        db.query(Message)
+        .filter(
+            Message.id == message_id,
+            Message.conversation_id == conversation_id,
+        )
+        .first()
+    )
+    if not msg:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Message not found"
+        )
+    if msg.sender_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only unsend your own messages",
+        )
+    msg.is_deleted = True
+    msg.content = ""
+    msg.audio_data = None
+    db.commit()
+
+    member_ids = [
+        row[0]
+        for row in db.query(ConversationMember.user_id)
+        .filter(ConversationMember.conversation_id == conversation_id)
+        .all()
+    ]
+    asyncio.create_task(
+        ws_manager.broadcast_to_users(
+            member_ids,
+            {
+                "event": "message_deleted",
+                "conversation_id": conversation_id,
+                "message_id": message_id,
+            },
+        )
+    )
+    return {"deleted": True, "message_id": message_id}
+
+
+@router.post(
+    "/api/conversations/{conversation_id}/messages/{message_id}/reactions",
+    response_model=List[MessageReactionSummary],
+)
+async def toggle_message_reaction(
+    conversation_id: int,
+    message_id: int,
+    payload: MessageReactionRequest,
+    current_user: User = Depends(get_verified_user),
+    db: Session = Depends(get_db),
+):
+    membership = (
+        db.query(ConversationMember.id)
+        .filter(
+            ConversationMember.conversation_id == conversation_id,
+            ConversationMember.user_id == current_user.id,
+        )
+        .first()
+    )
+    if not membership:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You are not a member of this conversation",
+        )
+    msg = (
+        db.query(Message)
+        .filter(
+            Message.id == message_id,
+            Message.conversation_id == conversation_id,
+            Message.is_deleted.is_(False),
+        )
+        .first()
+    )
+    if not msg:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Message not found"
+        )
+
+    emoji = payload.emoji.strip()
+    existing = (
+        db.query(MessageReaction)
+        .filter(
+            MessageReaction.message_id == message_id,
+            MessageReaction.user_id == current_user.id,
+            MessageReaction.emoji == emoji,
+        )
+        .first()
+    )
+    if existing:
+        db.delete(existing)
+    else:
+        db.add(MessageReaction(message_id=message_id, user_id=current_user.id, emoji=emoji))
+    db.commit()
+
+    all_reactions = (
+        db.query(MessageReaction)
+        .filter(MessageReaction.message_id == message_id)
+        .all()
+    )
+    summary_for_me = _build_reactions_summary(all_reactions, current_user.id)
+    raw_counts = _build_reactions_summary(all_reactions, None)
+
+    member_ids = [
+        row[0]
+        for row in db.query(ConversationMember.user_id)
+        .filter(ConversationMember.conversation_id == conversation_id)
+        .all()
+    ]
+    asyncio.create_task(
+        ws_manager.broadcast_to_users(
+            member_ids,
+            {
+                "event": "message_reaction",
+                "conversation_id": conversation_id,
+                "message_id": message_id,
+                "actor_id": current_user.id,
+                "emoji": emoji,
+                "reacted": existing is None,
+                "reactions": [r.model_dump() for r in raw_counts],
+            },
+        )
+    )
+    return summary_for_me
+
+
+@router.post("/api/conversations/{conversation_id}/read")
+async def mark_conversation_read(
+    conversation_id: int,
+    payload: ReadReceiptRequest,
+    current_user: User = Depends(get_verified_user),
+    db: Session = Depends(get_db),
+):
+    member = (
+        db.query(ConversationMember)
+        .filter(
+            ConversationMember.conversation_id == conversation_id,
+            ConversationMember.user_id == current_user.id,
+        )
+        .first()
+    )
+    if not member:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You are not a member of this conversation",
+        )
+    prev = member.last_read_message_id or 0
+    if payload.last_read_message_id > prev:
+        member.last_read_message_id = payload.last_read_message_id
+        db.commit()
+
+        other_ids = [
+            row[0]
+            for row in db.query(ConversationMember.user_id)
+            .filter(
+                ConversationMember.conversation_id == conversation_id,
+                ConversationMember.user_id != current_user.id,
+            )
+            .all()
+        ]
+        if other_ids:
+            asyncio.create_task(
+                ws_manager.broadcast_to_users(
+                    other_ids,
+                    {
+                        "event": "messages_read",
+                        "conversation_id": conversation_id,
+                        "reader_id": current_user.id,
+                        "last_read_message_id": payload.last_read_message_id,
+                    },
+                )
+            )
+    return {"ok": True, "last_read_message_id": member.last_read_message_id}
+
+
 @router.websocket("/ws/chat")
 async def chat_websocket(websocket: WebSocket):
     token = websocket.query_params.get("token")
@@ -387,12 +694,21 @@ async def chat_websocket(websocket: WebSocket):
         db.close()
 
     await ws_manager.connect(user_id, websocket)
+    await ws_manager.broadcast_presence(user_id, True)
     try:
         while True:
             data = await websocket.receive_json()
             event_type = data.get("event")
             if event_type == "ping":
                 await websocket.send_json({"event": "pong"})
+            elif event_type == "subscribe_presence":
+                ws_manager.subscribe_presence(websocket)
+                await websocket.send_json(
+                    {
+                        "event": "presence_snapshot",
+                        "online_user_ids": ws_manager.online_user_ids(),
+                    }
+                )
             elif event_type == "typing":
                 conv_id = data.get("conversation_id")
                 if isinstance(conv_id, int):
@@ -417,5 +733,9 @@ async def chat_websocket(websocket: WebSocket):
                         )
     except WebSocketDisconnect:
         ws_manager.disconnect(user_id, websocket)
+        if not ws_manager.is_online(user_id):
+            await ws_manager.broadcast_presence(user_id, False)
     except Exception:
         ws_manager.disconnect(user_id, websocket)
+        if not ws_manager.is_online(user_id):
+            await ws_manager.broadcast_presence(user_id, False)

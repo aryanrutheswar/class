@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   AlertCircle,
   ArrowDown,
@@ -17,10 +17,12 @@ import {
   Play,
   Plus,
   RefreshCw,
+  Reply,
   Search,
   Send,
   Smile,
   Square,
+  Trash2,
   Users,
   Video,
   X,
@@ -122,15 +124,21 @@ function formatConvTime(iso) {
   return d.toLocaleDateString([], { month: "short", day: "numeric" });
 }
 
+const QUICK_REACTIONS = ["👍", "❤️", "😂", "🔥"];
+
 const MessageItem = React.memo(function MessageItem({
   m,
   isMine,
   isGroup,
   onOpenImage,
   onRetry,
+  onReply,
+  onReact,
+  onDelete,
 }) {
   const isSending = m._status === "sending";
   const isFailed = m._status === "failed";
+  const isDeleted = Boolean(m.is_deleted);
   const parsedDate = parseUtcDate(m.created_at);
   const timeLabel = parsedDate
     ? parsedDate.toLocaleTimeString([], {
@@ -140,7 +148,7 @@ const MessageItem = React.memo(function MessageItem({
     : "";
 
   return (
-    <div className={`flex flex-col ${isMine ? "items-end" : "items-start"}`}>
+    <div className={`group flex flex-col ${isMine ? "items-end" : "items-start"}`}>
       <div
         className={`flex items-end gap-2 max-w-[85%] sm:max-w-[74%] ${
           isMine ? "flex-row-reverse" : "flex-row"
@@ -182,10 +190,80 @@ const MessageItem = React.memo(function MessageItem({
               opacity: isSending ? 0.78 : 1,
             }}
           >
-            {m.message_type === "voice" ? (
-              <VoiceBubble message={m} isMine={isMine} />
+            {isDeleted ? (
+              <p className="italic text-xs opacity-75">Message unsent</p>
             ) : (
-              <div className="space-y-2">
+              <>
+                {m.reply_to && (
+                  <div
+                    className="mb-2 px-2.5 py-1.5 rounded-xl text-xs border-l-2"
+                    style={{
+                      backgroundColor: isMine
+                        ? "rgba(255, 255, 255, 0.14)"
+                        : "var(--surface-elevated)",
+                      borderColor: isMine ? "#EBBA27" : "var(--brand-teal)",
+                    }}
+                  >
+                    <div className="font-semibold text-[11px] opacity-90 truncate">
+                      {m.reply_to.sender_name}
+                    </div>
+                    <div className="truncate opacity-80 text-[11px]">
+                      {m.reply_to.is_deleted
+                        ? "Message unsent"
+                        : m.reply_to.content || m.reply_to.message_type}
+                    </div>
+                  </div>
+                )}
+
+                {m.shared_post && (
+                  <Link
+                    to={`/profile/${m.shared_post.author?.username}`}
+                    className="block mb-2 rounded-xl overflow-hidden border transition-opacity hover:opacity-95"
+                    style={{
+                      backgroundColor: isMine
+                        ? "rgba(255, 255, 255, 0.14)"
+                        : "var(--surface-elevated)",
+                      borderColor: isMine
+                        ? "rgba(255, 255, 255, 0.25)"
+                        : "var(--border)",
+                    }}
+                  >
+                    {m.shared_post.thumb_url && (
+                      <img
+                        src={withMediaToken(m.shared_post.thumb_url)}
+                        alt={m.shared_post.title || "Shared post"}
+                        className="w-full max-h-36 object-cover"
+                      />
+                    )}
+                    <div className="p-2.5 space-y-1">
+                      <div className="flex items-center gap-1.5">
+                        <Avatar
+                          name={m.shared_post.author?.full_name || "Student"}
+                          src={m.shared_post.author?.avatar_url}
+                          size="xs"
+                        />
+                        <span className="text-[11px] font-semibold truncate">
+                          {m.shared_post.author?.full_name}
+                        </span>
+                      </div>
+                      {m.shared_post.title && (
+                        <div className="text-xs font-bold leading-snug line-clamp-1">
+                          {m.shared_post.title}
+                        </div>
+                      )}
+                      {m.shared_post.content && (
+                        <p className="text-[11px] opacity-85 line-clamp-2">
+                          {m.shared_post.content}
+                        </p>
+                      )}
+                    </div>
+                  </Link>
+                )}
+
+                {m.message_type === "voice" ? (
+                  <VoiceBubble message={m} isMine={isMine} />
+                ) : (
+                  <div className="space-y-2">
                 {Array.isArray(m.media) && m.media.length > 0 && (
                   <div className="space-y-2">
                     {m.media.map((asset) =>
@@ -237,6 +315,8 @@ const MessageItem = React.memo(function MessageItem({
                 )}
               </div>
             )}
+              </>
+            )}
 
             <div
               className="mt-1 flex items-center justify-end gap-1 text-[10px]"
@@ -250,14 +330,82 @@ const MessageItem = React.memo(function MessageItem({
               {isMine && isSending && (
                 <Loader2 size={10} className="animate-spin" />
               )}
-              {isMine && !isSending && !isFailed && m.id > 0 && (
-                <span className="inline-flex items-center" title="Sent">
+              {isMine && !isSending && !isFailed && m.id > 0 && !isDeleted && (
+                <span
+                  className="inline-flex items-center"
+                  title={m.read_by_other ? "Read" : "Sent"}
+                  style={{
+                    color: m.read_by_other ? "#7DD3FC" : "rgba(255, 255, 255, 0.85)",
+                  }}
+                >
                   <CheckCheck size={12} />
                 </span>
               )}
             </div>
           </div>
+
+          {Array.isArray(m.reactions) && m.reactions.length > 0 && !isDeleted && (
+            <div className={`mt-1 flex flex-wrap gap-1 ${isMine ? "justify-end" : "justify-start"}`}>
+              {m.reactions.map((r) => (
+                <button
+                  key={r.emoji}
+                  type="button"
+                  onClick={() => onReact(m.id, r.emoji)}
+                  className="px-1.5 py-0.5 rounded-full text-[11px] inline-flex items-center gap-1 border cursor-pointer"
+                  style={{
+                    backgroundColor: r.reacted_by_me
+                      ? "var(--accent-soft)"
+                      : "var(--surface)",
+                    borderColor: r.reacted_by_me
+                      ? "var(--accent-color)"
+                      : "var(--border)",
+                    color: "var(--text-primary)",
+                  }}
+                >
+                  <span>{r.emoji}</span>
+                  {r.count > 1 && <span className="text-[10px] font-semibold">{r.count}</span>}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
+
+        {!isDeleted && !isSending && !isFailed && m.id > 0 && (
+          <div className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity flex items-center gap-0.5 shrink-0 mb-1">
+            {QUICK_REACTIONS.map((emoji) => (
+              <button
+                key={emoji}
+                type="button"
+                onClick={() => onReact(m.id, emoji)}
+                className="w-6 h-6 rounded-full text-xs hover:scale-110 transition-transform flex items-center justify-center cursor-pointer"
+                title={`React ${emoji}`}
+              >
+                {emoji}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => onReply(m)}
+              className="w-6 h-6 rounded-full flex items-center justify-center cursor-pointer hover:opacity-80"
+              style={{ color: "var(--text-secondary)" }}
+              title="Reply"
+              aria-label="Reply to message"
+            >
+              <Reply size={13} />
+            </button>
+            {isMine && (
+              <button
+                type="button"
+                onClick={() => onDelete(m.id)}
+                className="w-6 h-6 rounded-full flex items-center justify-center cursor-pointer text-rose-500 hover:opacity-80"
+                title="Unsend message"
+                aria-label="Unsend message"
+              >
+                <Trash2 size={13} />
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {isMine && isFailed && (
@@ -291,6 +439,8 @@ export default function MessagesPage() {
   const [messages, setMessages] = useState([]);
   const [unreadCounts, setUnreadCounts] = useState({});
   const [text, setText] = useState("");
+  const [replyTo, setReplyTo] = useState(null);
+  const [onlineUserIds, setOnlineUserIds] = useState([]);
   const [typingUsers, setTypingUsers] = useState({});
   const [showNewModal, setShowNewModal] = useState(false);
   const [students, setStudents] = useState([]);
@@ -393,8 +543,27 @@ export default function MessagesPage() {
     [mergeServerMessages]
   );
 
+  const markReadLatest = useCallback((convId, list) => {
+    if (!convId || !Array.isArray(list) || list.length === 0) return;
+    const latestOther = [...list]
+      .reverse()
+      .find((m) => m.id > 0 && m.sender_id !== user?.id);
+    if (!latestOther) return;
+    apiFetch(`/api/conversations/${convId}/read`, {
+      method: "POST",
+      body: JSON.stringify({ last_read_message_id: latestOther.id }),
+    }).catch(() => {});
+  }, [user?.id]);
+
   useEffect(() => {
     loadConversations();
+    apiFetch("/api/conversations/online")
+      .then((res) => {
+        if (Array.isArray(res?.online_user_ids)) {
+          setOnlineUserIds(res.online_user_ids);
+        }
+      })
+      .catch(() => {});
   }, [loadConversations]);
 
   useEffect(() => {
@@ -417,8 +586,15 @@ export default function MessagesPage() {
         return next;
       });
     }
+    setReplyTo(null);
     loadActiveMessages(activeId);
   }, [activeId, loadActiveMessages]);
+
+  useEffect(() => {
+    if (activeId && messages.length > 0) {
+      markReadLatest(activeId, messages);
+    }
+  }, [activeId, messages, markReadLatest]);
 
   // Smart auto-scroll: only scroll when near bottom or user just sent/switched chat
   useEffect(() => {
@@ -490,6 +666,7 @@ export default function MessagesPage() {
         attempt = 0;
         setWsStatus("live");
         setWsFailed(false);
+        ws.send(JSON.stringify({ event: "subscribe_presence" }));
 
         // Fetch missed messages only on reconnect or if not recently synced
         if (Date.now() - lastSyncRef.current > 2000) {
@@ -532,6 +709,59 @@ export default function MessagesPage() {
                 onClick: () => setActiveId(msg.conversation_id),
               });
             }
+          } else if (
+            data.event === "message_deleted" &&
+            data.conversation_id === activeIdRef.current
+          ) {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === data.message_id
+                  ? { ...m, is_deleted: true, content: "", media: [], reactions: [] }
+                  : m
+              )
+            );
+          } else if (
+            data.event === "message_reaction" &&
+            data.conversation_id === activeIdRef.current
+          ) {
+            setMessages((prev) =>
+              prev.map((m) => {
+                if (m.id !== data.message_id) return m;
+                const prevMine = new Set(
+                  (m.reactions || []).filter((r) => r.reacted_by_me).map((r) => r.emoji)
+                );
+                if (data.actor_id === user?.id) {
+                  if (data.reacted) prevMine.add(data.emoji);
+                  else prevMine.delete(data.emoji);
+                }
+                const nextReactions = (data.reactions || []).map((r) => ({
+                  ...r,
+                  reacted_by_me: prevMine.has(r.emoji),
+                }));
+                return { ...m, reactions: nextReactions };
+              })
+            );
+          } else if (
+            data.event === "messages_read" &&
+            data.conversation_id === activeIdRef.current &&
+            data.reader_id !== user?.id
+          ) {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.sender_id === user?.id && m.id > 0 && m.id <= data.last_read_message_id
+                  ? { ...m, read_by_other: true }
+                  : m
+              )
+            );
+          } else if (data.event === "presence_snapshot" && Array.isArray(data.online_user_ids)) {
+            setOnlineUserIds(data.online_user_ids);
+          } else if (data.event === "presence" && data.user_id) {
+            setOnlineUserIds((prev) => {
+              const has = prev.includes(data.user_id);
+              if (data.online && !has) return [...prev, data.user_id];
+              if (!data.online && has) return prev.filter((id) => id !== data.user_id);
+              return prev;
+            });
           } else if (
             data.event === "typing" &&
             data.conversation_id === activeIdRef.current
@@ -614,7 +844,12 @@ export default function MessagesPage() {
     return other ? other.full_name : "Direct Message";
   };
 
-  const dispatchTextMessage = async (convId, content, existingTempId = null) => {
+  const dispatchTextMessage = async (
+    convId,
+    content,
+    existingTempId = null,
+    replyTarget = null
+  ) => {
     const tempId = existingTempId ?? -Date.now() - Math.floor(Math.random() * 1000);
     const optimistic = {
       id: tempId,
@@ -625,6 +860,16 @@ export default function MessagesPage() {
       message_type: "text",
       voice_duration_sec: null,
       audio_data: null,
+      reply_to: replyTarget
+        ? {
+            id: replyTarget.id,
+            sender_id: replyTarget.sender_id,
+            sender_name: replyTarget.sender?.full_name || "Student",
+            content: replyTarget.content || "",
+            message_type: replyTarget.message_type,
+            is_deleted: false,
+          }
+        : null,
       created_at: new Date().toISOString().replace("Z", ""),
       _status: "sending",
     };
@@ -641,7 +886,11 @@ export default function MessagesPage() {
     try {
       const created = await apiFetch(`/api/conversations/${convId}/messages`, {
         method: "POST",
-        body: JSON.stringify({ content, message_type: "text" }),
+        body: JSON.stringify({
+          content,
+          message_type: "text",
+          reply_to_id: replyTarget?.id || null,
+        }),
       });
       setMessages((prev) => {
         const withoutTemp = prev.filter((m) => m.id !== tempId);
@@ -758,8 +1007,46 @@ export default function MessagesPage() {
       return;
     }
 
+    const replyTarget = replyTo;
     setText("");
-    await dispatchTextMessage(activeId, content);
+    setReplyTo(null);
+    await dispatchTextMessage(activeId, content, null, replyTarget);
+  };
+
+  const handleReactMessage = async (messageId, emoji) => {
+    if (!activeId || messageId <= 0) return;
+    try {
+      const updated = await apiFetch(
+        `/api/conversations/${activeId}/messages/${messageId}/reactions`,
+        {
+          method: "POST",
+          body: JSON.stringify({ emoji }),
+        }
+      );
+      setMessages((prev) =>
+        prev.map((m) => (m.id === messageId ? { ...m, reactions: updated } : m))
+      );
+    } catch {
+      // Ignore transient errors
+    }
+  };
+
+  const handleDeleteMessage = async (messageId) => {
+    if (!activeId || messageId <= 0) return;
+    try {
+      await apiFetch(`/api/conversations/${activeId}/messages/${messageId}`, {
+        method: "DELETE",
+      });
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === messageId
+            ? { ...m, is_deleted: true, content: "", media: [], reactions: [] }
+            : m
+        )
+      );
+    } catch {
+      // Ignore transient errors
+    }
   };
 
   const handleRetryMessage = async (failedMsg) => {
@@ -1202,9 +1489,21 @@ export default function MessagesPage() {
                         <span>
                           {activeConversation.members.length} participants
                         </span>
-                      ) : (
-                        <span>{getConversationHandle(activeConversation)}</span>
-                      )}
+                      ) : (() => {
+                        const otherMember = activeConversation.members.find(
+                          (m) => m.id !== user?.id
+                        );
+                        const isOnline =
+                          otherMember && onlineUserIds.includes(otherMember.id);
+                        return isOnline ? (
+                          <span className="inline-flex items-center gap-1 text-emerald-500 font-medium">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                            Online
+                          </span>
+                        ) : (
+                          <span>{getConversationHandle(activeConversation)}</span>
+                        );
+                      })()}
                     </div>
                   </div>
                 </div>
@@ -1257,6 +1556,9 @@ export default function MessagesPage() {
                           setLightboxOpen(true);
                         }}
                         onRetry={handleRetryMessage}
+                        onReply={(targetMsg) => setReplyTo(targetMsg)}
+                        onReact={handleReactMessage}
+                        onDelete={handleDeleteMessage}
                       />
                     </React.Fragment>
                   );
@@ -1362,6 +1664,34 @@ export default function MessagesPage() {
                       </button>
                     )
                   )}
+                </div>
+              )}
+
+              {replyTo && (
+                <div
+                  className="px-4 py-2 border-t flex items-center justify-between gap-2 text-xs"
+                  style={{
+                    backgroundColor: "var(--surface-elevated)",
+                    borderColor: "var(--border)",
+                  }}
+                >
+                  <div className="min-w-0 border-l-2 pl-2.5" style={{ borderColor: "var(--brand-teal)" }}>
+                    <div className="font-semibold text-[11px]" style={{ color: "var(--brand-teal)" }}>
+                      Replying to {replyTo.sender?.full_name || "Student"}
+                    </div>
+                    <div className="truncate opacity-80">
+                      {replyTo.content || replyTo.message_type}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setReplyTo(null)}
+                    className="p-1 rounded-full cursor-pointer"
+                    style={{ color: "var(--text-muted)" }}
+                    aria-label="Cancel reply"
+                  >
+                    <X size={14} />
+                  </button>
                 </div>
               )}
 

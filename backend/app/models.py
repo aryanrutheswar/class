@@ -226,6 +226,7 @@ class ConversationMember(Base):
         Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
     joined_at = Column(DateTime, nullable=False, default=utcnow)
+    last_read_message_id = Column(Integer, nullable=True)
 
     conversation = relationship("Conversation", back_populates="members")
     user = relationship("User")
@@ -252,16 +253,52 @@ class Message(Base):
     message_type = Column(String(16), nullable=False, default="text")
     voice_duration_sec = Column(Integer, nullable=True)
     audio_data = Column(Text().with_variant(MEDIUMTEXT, "mysql"), nullable=True)
+    reply_to_id = Column(
+        Integer, ForeignKey("messages.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    shared_post_id = Column(
+        Integer, ForeignKey("posts.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    is_deleted = Column(Boolean, nullable=False, default=False, server_default="0")
     created_at = Column(DateTime, nullable=False, default=utcnow, index=True)
 
     conversation = relationship("Conversation", back_populates="messages")
     sender = relationship("User")
+    reply_to = relationship("Message", remote_side=[id], uselist=False)
+    shared_post = relationship("Post")
+    reactions = relationship(
+        "MessageReaction",
+        back_populates="message",
+        cascade="all, delete-orphan",
+    )
     media_assets = relationship(
         "MediaAsset",
         back_populates="message",
         order_by="MediaAsset.id.asc()",
         cascade="all, delete-orphan",
     )
+
+
+class MessageReaction(Base):
+    __tablename__ = "message_reactions"
+    __table_args__ = (
+        UniqueConstraint(
+            "message_id", "user_id", "emoji", name="uq_message_reaction_user_emoji"
+        ),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    message_id = Column(
+        Integer, ForeignKey("messages.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    emoji = Column(String(16), nullable=False)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+
+    message = relationship("Message", back_populates="reactions")
+    user = relationship("User")
 
 
 class Notification(Base):
@@ -342,6 +379,30 @@ class Story(Base):
     author = relationship("User")
     media_asset = relationship("MediaAsset")
     post = relationship("Post")
+    views = relationship(
+        "StoryView",
+        back_populates="story",
+        cascade="all, delete-orphan",
+    )
+
+
+class StoryView(Base):
+    __tablename__ = "story_views"
+    __table_args__ = (
+        UniqueConstraint("story_id", "viewer_id", name="uq_story_viewer_pair"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    story_id = Column(
+        Integer, ForeignKey("stories.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    viewer_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    viewed_at = Column(DateTime, nullable=False, default=utcnow)
+
+    story = relationship("Story", back_populates="views")
+    viewer = relationship("User")
 
 
 class UserBlock(Base):
