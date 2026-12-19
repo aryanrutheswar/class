@@ -38,22 +38,16 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
   const [shareNote, setShareNote] = useState("");
   const [sendingShare, setSendingShare] = useState(false);
   const [shareError, setShareError] = useState("");
-  const [likeAnim, setLikeAnim] = useState(false);
-  const [saveAnim, setSaveAnim] = useState(false);
-  const [shareAnim, setShareAnim] = useState(false);
+  const [likeBurst, setLikeBurst] = useState(0);
+  const [saveBurst, setSaveBurst] = useState(0);
+  const [shareBurst, setShareBurst] = useState(0);
   const [lightboxIndex, setLightboxIndex] = useState(null);
   const [brokenMediaIds, setBrokenMediaIds] = useState({});
-
-  const triggerAnim = (setter) => {
-    setter(false);
-    requestAnimationFrame(() => setter(true));
-    setTimeout(() => setter(false), 480);
-  };
 
   const isOwner = user?.id === post.author.id;
 
   const handleToggleLike = async () => {
-    triggerAnim(setLikeAnim);
+    setLikeBurst((n) => n + 1);
     const res = await apiFetch(`/api/posts/${post.id}/like`, { method: "POST" });
     onUpdated({
       ...post,
@@ -63,7 +57,7 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
   };
 
   const handleToggleBookmark = async () => {
-    triggerAnim(setSaveAnim);
+    setSaveBurst((n) => n + 1);
     const res = await apiFetch(`/api/posts/${post.id}/bookmark`, {
       method: "POST",
     });
@@ -148,7 +142,7 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
   }, [shareConversations, shareSearch, user?.id]);
 
   const handleOpenShare = async () => {
-    triggerAnim(setShareAnim);
+    setShareBurst((n) => n + 1);
     setShowShareModal(true);
     setShareSearch("");
     setSelectedConvIds([]);
@@ -319,11 +313,16 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
               }}
               aria-label={post.bookmarked_by_me ? "Saved post" : "Save post"}
             >
-              <Bookmark
-                size={13}
-                fill={post.bookmarked_by_me ? "currentColor" : "none"}
-                className={saveAnim ? "cc-save-pop" : "transition-transform duration-200"}
-              />
+              <span
+                key={`mob-save-${saveBurst}`}
+                className={`relative inline-flex ${saveBurst > 0 ? "cc-save-pop" : ""}`}
+              >
+                <Bookmark
+                  size={13}
+                  fill={post.bookmarked_by_me ? "currentColor" : "none"}
+                />
+                {saveBurst > 0 && <span className="cc-action-ring" />}
+              </span>
               <span>{post.bookmarked_by_me ? "Saved" : "Save"}</span>
             </button>
           </div>
@@ -413,11 +412,16 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
               }}
               aria-label="Like post"
             >
-              <Heart
-                size={16}
-                fill={post.liked_by_me ? "currentColor" : "none"}
-                className={likeAnim ? "cc-like-pop" : "transition-transform duration-200"}
-              />
+              <span
+                key={`mob-like-${likeBurst}`}
+                className={`relative inline-flex ${likeBurst > 0 ? "cc-like-pop" : ""}`}
+              >
+                <Heart
+                  size={16}
+                  fill={post.liked_by_me ? "currentColor" : "none"}
+                />
+                {likeBurst > 0 && <span className="cc-action-ring" />}
+              </span>
               <span>{post.likes_count}</span>
             </button>
             <button
@@ -443,14 +447,13 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
               }}
               aria-label="Share post"
             >
-              {sharedSent ? (
-                <Check size={15} className="cc-share-pop" />
-              ) : (
-                <Share2
-                  size={15}
-                  className={shareAnim ? "cc-share-pop" : "transition-transform duration-200"}
-                />
-              )}
+              <span
+                key={`mob-share-${shareBurst}-${sharedSent}`}
+                className={`relative inline-flex ${shareBurst > 0 || sharedSent ? "cc-share-pop" : ""}`}
+              >
+                {sharedSent ? <Check size={15} /> : <Share2 size={15} />}
+                {(shareBurst > 0 || sharedSent) && <span className="cc-action-ring" />}
+              </span>
             </button>
           </div>
           <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
@@ -673,11 +676,16 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
             }}
             aria-label="Like post"
           >
-            <Heart
-              size={17}
-              fill={post.liked_by_me ? "currentColor" : "none"}
-              className={likeAnim ? "cc-like-pop" : "transition-transform duration-200"}
-            />
+            <span
+              key={`desk-like-${likeBurst}`}
+              className={`relative inline-flex ${likeBurst > 0 ? "cc-like-pop" : ""}`}
+            >
+              <Heart
+                size={17}
+                fill={post.liked_by_me ? "currentColor" : "none"}
+              />
+              {likeBurst > 0 && <span className="cc-action-ring" />}
+            </span>
             <span>{post.likes_count}</span>
           </button>
 
@@ -709,14 +717,13 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
             aria-label="Share post to DM"
             title="Share to DM"
           >
-            {sharedSent ? (
-              <Check size={16} className="cc-share-pop" />
-            ) : (
-              <Share2
-                size={16}
-                className={shareAnim ? "cc-share-pop" : "transition-transform duration-200"}
-              />
-            )}
+            <span
+              key={`desk-share-${shareBurst}-${sharedSent}`}
+              className={`relative inline-flex ${shareBurst > 0 || sharedSent ? "cc-share-pop" : ""}`}
+            >
+              {sharedSent ? <Check size={16} /> : <Share2 size={16} />}
+              {(shareBurst > 0 || sharedSent) && <span className="cc-action-ring" />}
+            </span>
             {sharedSent && <span>Sent</span>}
           </button>
         </div>
@@ -735,11 +742,16 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
           }}
           aria-label="Bookmark post"
         >
-          <Bookmark
-            size={17}
-            fill={post.bookmarked_by_me ? "currentColor" : "none"}
-            className={saveAnim ? "cc-save-pop" : "transition-transform duration-200"}
-          />
+          <span
+            key={`desk-save-${saveBurst}`}
+            className={`relative inline-flex ${saveBurst > 0 ? "cc-save-pop" : ""}`}
+          >
+            <Bookmark
+              size={17}
+              fill={post.bookmarked_by_me ? "currentColor" : "none"}
+            />
+            {saveBurst > 0 && <span className="cc-action-ring" />}
+          </span>
           <span>{post.bookmarked_by_me ? "Saved" : "Save"}</span>
         </button>
       </div>
@@ -824,7 +836,7 @@ export default function PostCard({ post, onUpdated, onDeleted }) {
       {showShareModal &&
         createPortal(
           <div className="fixed inset-0 z-[80] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="cc-card cc-no-pop w-full max-w-md p-5 space-y-4 max-h-[85vh] flex flex-col">
+            <div className="cc-card cc-no-pop cc-modal-pop w-full max-w-md p-5 space-y-4 max-h-[85vh] flex flex-col">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Share2 size={17} style={{ color: "var(--brand-teal)" }} />
