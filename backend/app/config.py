@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     db_name: str = "classconnect"
     database_url_override: str = ""
 
-    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,https://class-1-ochre-nine.vercel.app"
 
     # Media Upload Limits & Storage
     max_image_size_bytes: int = 10 * 1024 * 1024

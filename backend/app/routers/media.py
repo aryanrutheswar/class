@@ -11,10 +11,11 @@ from fastapi import (
     Header,
     HTTPException,
     Query,
+    Request,
     UploadFile,
     status,
 )
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -30,6 +31,7 @@ from app.storage import (
     ALLOWED_EXTENSIONS,
     build_storage_key,
     detect_media_from_bytes,
+    ensure_s3_bucket_cors,
     extract_image_dimensions,
     get_s3_bucket,
     get_s3_client,
@@ -252,6 +254,7 @@ def presign_media_upload(
     if backend == "supabase":
         upload_url = supabase_create_signed_upload_url(storage_key)
     else:
+        ensure_s3_bucket_cors()
         client = get_s3_client()
         upload_url = client.generate_presigned_url(
             "put_object",
@@ -296,6 +299,7 @@ def confirm_presigned_upload(
     if backend == "supabase":
         file_size, header_bytes = supabase_head_and_peek(payload.storage_key)
     else:
+        ensure_s3_bucket_cors()
         client = get_s3_client()
         bucket = get_s3_bucket()
         try:
@@ -368,6 +372,7 @@ def confirm_presigned_upload(
 @router.get("/{media_id}/file")
 def get_media_file(
     media_id: int,
+    request: Request,
     download: int = Query(default=0),
     token: Optional[str] = Query(default=None),
     authorization: Optional[str] = Header(default=None),
@@ -401,25 +406,95 @@ def get_media_file(
     if asset.scope == "chat":
         _verify_chat_membership(db, user.id, asset.conversation_id)
 
+    range_header = request.headers.get("range")
+    base_headers = {
+        "Accept-Ranges": "bytes",
+        "Cache-Control": "private, max-age=300",
+    }
+    if download:
+        base_headers["Content-Disposition"] = (
+            f'attachment; filename="{asset.original_filename}"'
+        )
+
     if asset.storage_backend == "supabase":
+        import urllib.request
+
         signed_url = supabase_create_signed_url(
             asset.storage_key,
             expires_in=300,
             download_filename=asset.original_filename if download else None,
         )
-        return RedirectResponse(url=signed_url, status_code=status.HTTP_307_TEMPORARY_REDIRECT)
+        sb_req = urllib.request.Request(signed_url, method="GET")
+        if range_header:
+            sb_req.add_header("Range", range_header)
+        try:
+            resp = urllib.request.urlopen(sb_req, timeout=30)
+        except urllib.error.HTTPError as exc:
+            raise HTTPException(
+                status_code=exc.code if exc.code in (404, 416) else status.HTTP_502_BAD_GATEWAY,
+                detail=f"Media unavailable ({exc.code})",
+            ) from exc
+        resp_headers = dict(base_headers)
+        for h in ("Content-Length", "Content-Range"):
+            val = resp.headers.get(h)
+            if val:
+                resp_headers[h] = val
+
+        def _sb_stream():
+            try:
+                while True:
+                    chunk = resp.read(65536)
+                    if not chunk:
+                        break
+                    yield chunk
+            finally:
+                resp.close()
+
+        return StreamingResponse(
+            _sb_stream(),
+            status_code=resp.status,
+            media_type=asset.mime_type,
+            headers=resp_headers,
+        )
 
     if asset.storage_backend == "s3":
         client = get_s3_client()
         params = {"Bucket": get_s3_bucket(), "Key": asset.storage_key}
-        if download:
-            params["ResponseContentDisposition"] = (
-                f'attachment; filename="{asset.original_filename}"'
-            )
-        signed_url = client.generate_presigned_url(
-            "get_object", Params=params, ExpiresIn=300
+        if range_header:
+            params["Range"] = range_header
+        try:
+            obj = client.get_object(**params)
+        except Exception as exc:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Media file not found"
+            ) from exc
+
+        resp_headers = dict(base_headers)
+        if obj.get("ContentLength") is not None:
+            resp_headers["Content-Length"] = str(obj["ContentLength"])
+        if obj.get("ContentRange"):
+            resp_headers["Content-Range"] = obj["ContentRange"]
+        status_code = (
+            status.HTTP_206_PARTIAL_CONTENT
+            if range_header and obj.get("ContentRange")
+            else status.HTTP_200_OK
         )
-        return RedirectResponse(url=signed_url, status_code=status.HTTP_307_TEMPORARY_REDIRECT)
+        body = obj["Body"]
+
+        def _s3_stream():
+            try:
+                for chunk in body.iter_chunks(chunk_size=65536):
+                    if chunk:
+                        yield chunk
+            finally:
+                body.close()
+
+        return StreamingResponse(
+            _s3_stream(),
+            status_code=status_code,
+            media_type=asset.mime_type,
+            headers=resp_headers,
+        )
 
     path = safe_local_path(asset.storage_key)
     if not path.is_file():

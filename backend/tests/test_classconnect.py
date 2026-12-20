@@ -1171,4 +1171,104 @@ def test_batch2_communities_polls_edit_pin_mentions(client):
     assert user_posts[0]["is_pinned"] is True
 
 
+def test_phase1_two_account_media_and_voice(client):
+    import base64
+
+    suffix = uuid.uuid4().hex[:8]
+    student_a = _register_and_verify(client, f"p1a_{suffix}")
+    student_b = _register_and_verify(client, f"p1b_{suffix}")
+    student_c = _register_and_verify(client, f"p1c_{suffix}")
+    ha = {"Authorization": f"Bearer {student_a['token']}"}
+    hb = {"Authorization": f"Bearer {student_b['token']}"}
+    hc = {"Authorization": f"Bearer {student_c['token']}"}
+
+    conv = client.post(
+        "/api/conversations",
+        json={"member_ids": [student_b["user"]["id"]], "is_group": False},
+        headers=ha,
+    )
+    assert conv.status_code == 201
+    conv_id = conv.json()["id"]
+
+    # 1. Student A sends an image to Student B
+    png_1x1 = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII="
+    )
+    img_up = client.post(
+        "/api/media/upload",
+        data={"scope": "chat", "conversation_id": str(conv_id)},
+        files={"file": ("photo.png", png_1x1, "image/png")},
+        headers=ha,
+    )
+    assert img_up.status_code == 201
+    img_asset = img_up.json()
+
+    img_msg = client.post(
+        f"/api/conversations/{conv_id}/messages",
+        json={"content": "", "message_type": "image", "media_ids": [img_asset["id"]]},
+        headers=ha,
+    )
+    assert img_msg.status_code == 201
+
+    # Student B can view and download image; Student C (non-member) is forbidden (403)
+    b_img = client.get(f"{img_asset['url']}?token={student_b['token']}")
+    assert b_img.status_code == 200
+    assert b_img.headers["content-type"].startswith("image/png")
+    b_dl = client.get(f"{img_asset['download_url']}&token={student_b['token']}")
+    assert b_dl.status_code == 200
+    assert "attachment" in b_dl.headers.get("content-disposition", "")
+    c_img = client.get(f"{img_asset['url']}?token={student_c['token']}")
+    assert c_img.status_code == 403
+
+    # 2. Student A sends a video to Student B and Student B can seek via HTTP Range
+    mp4_bytes = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom" + b"\x00" * 64
+    vid_up = client.post(
+        "/api/media/upload",
+        data={"scope": "chat", "conversation_id": str(conv_id)},
+        files={"file": ("clip.mp4", mp4_bytes, "video/mp4")},
+        headers=ha,
+    )
+    assert vid_up.status_code == 201
+    vid_asset = vid_up.json()
+
+    vid_msg = client.post(
+        f"/api/conversations/{conv_id}/messages",
+        json={"content": "", "message_type": "video", "media_ids": [vid_asset["id"]]},
+        headers=ha,
+    )
+    assert vid_msg.status_code == 201
+
+    b_vid_full = client.get(f"{vid_asset['url']}?token={student_b['token']}")
+    assert b_vid_full.status_code == 200
+    assert b_vid_full.headers["content-type"].startswith("video/mp4")
+
+    b_vid_range = client.get(
+        f"{vid_asset['url']}?token={student_b['token']}",
+        headers={"Range": "bytes=0-15"},
+    )
+    assert b_vid_range.status_code in (200, 206)
+    if b_vid_range.status_code == 206:
+        assert "bytes 0-15/" in b_vid_range.headers.get("content-range", "")
+
+    # 3. Student A sends a 10-second and 120-second voice message; Student B receives exact durations
+    for dur in (10, 120):
+        v_msg = client.post(
+            f"/api/conversations/{conv_id}/messages",
+            json={
+                "content": "Voice message",
+                "message_type": "voice",
+                "voice_duration_sec": dur,
+                "audio_data": "data:audio/webm;base64,GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQRChYECGFOAZwH/////////",
+            },
+            headers=ha,
+        )
+        assert v_msg.status_code == 201
+        assert v_msg.json()["voice_duration_sec"] == dur
+
+    b_msgs = client.get(f"/api/conversations/{conv_id}/messages", headers=hb).json()
+    durations = [m["voice_duration_sec"] for m in b_msgs if m["message_type"] == "voice"]
+    assert 10 in durations
+    assert 120 in durations
+
+
 

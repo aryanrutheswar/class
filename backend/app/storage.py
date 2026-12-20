@@ -340,6 +340,47 @@ def safe_local_path(storage_key: str) -> Path:
     return target
 
 
+_s3_cors_configured = False
+
+
+def ensure_s3_bucket_cors() -> None:
+    """Configure CORS on the private S3 bucket for exact authorized UniCrew origins."""
+    global _s3_cors_configured
+    if _s3_cors_configured:
+        return
+    bucket = get_s3_bucket()
+    if not bucket:
+        return
+    origins = get_settings().cors_origin_list
+    if not origins:
+        return
+    try:
+        client = get_s3_client()
+        client.put_bucket_cors(
+            Bucket=bucket,
+            CORSConfiguration={
+                "CORSRules": [
+                    {
+                        "AllowedOrigins": origins,
+                        "AllowedMethods": ["GET", "HEAD", "PUT"],
+                        "AllowedHeaders": ["Content-Type", "Range", "Authorization"],
+                        "ExposeHeaders": [
+                            "Content-Range",
+                            "Accept-Ranges",
+                            "Content-Length",
+                            "Content-Type",
+                            "ETag",
+                        ],
+                        "MaxAgeSeconds": 3600,
+                    }
+                ]
+            },
+        )
+        _s3_cors_configured = True
+    except Exception:
+        pass
+
+
 def get_s3_client():
     import boto3
     from botocore.client import Config as BotoConfig

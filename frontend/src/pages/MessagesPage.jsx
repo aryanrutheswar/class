@@ -35,6 +35,92 @@ import { useAuth } from "../context/AuthContext";
 import { apiFetch, getStoredToken, uploadMediaFile, withMediaToken } from "../utils/api";
 import { notifyDeviceNewMessage } from "../utils/deviceNotifications";
 
+function formatVoiceDuration(sec) {
+  if (!sec || sec <= 0) return "Voice";
+  if (sec < 60) return `${sec}s`;
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+function ChatMediaAsset({ asset, onOpenImage }) {
+  const [retryCount, setRetryCount] = useState(0);
+  const [failed, setFailed] = useState(false);
+
+  const src = `${withMediaToken(asset.url)}${retryCount > 0 ? `&r=${retryCount}` : ""}`;
+
+  const handleMediaError = () => {
+    if (retryCount < 2) {
+      setTimeout(() => setRetryCount((n) => n + 1), 350);
+    } else {
+      setFailed(true);
+    }
+  };
+
+  if (failed) {
+    return (
+      <div className="p-3 rounded-xl bg-black/20 text-xs flex items-center justify-between gap-2">
+        <span className="truncate opacity-85">{asset.original_filename || "Media unavailable"}</span>
+        <button
+          type="button"
+          onClick={() => {
+            setFailed(false);
+            setRetryCount((n) => n + 1);
+          }}
+          className="px-2 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
+        >
+          <RefreshCw size={11} />
+          Retry
+        </button>
+      </div>
+    );
+  }
+
+  if (asset.media_type === "image") {
+    return (
+      <div className="relative group">
+        <img
+          src={src}
+          alt={asset.original_filename}
+          onClick={() => onOpenImage(asset)}
+          onError={handleMediaError}
+          className="max-h-64 w-full rounded-xl object-cover cursor-pointer"
+        />
+        <a
+          href={withMediaToken(asset.download_url)}
+          download={asset.original_filename}
+          title="Download image"
+          aria-label="Download image"
+          className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-black/65 text-white opacity-90 hover:opacity-100"
+        >
+          <Download size={13} />
+        </a>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-1">
+      <video
+        src={src}
+        controls
+        playsInline
+        preload="metadata"
+        onError={handleMediaError}
+        className="max-h-64 w-full rounded-xl bg-black"
+      />
+      <a
+        href={withMediaToken(asset.download_url)}
+        download={asset.original_filename}
+        className="inline-flex items-center gap-1 text-[11px] opacity-80 hover:opacity-100 underline"
+      >
+        <Download size={11} />
+        Download video
+      </a>
+    </div>
+  );
+}
+
 function VoiceBubble({ message, isMine }) {
   const audioRef = useRef(null);
   const [playing, setPlaying] = useState(false);
@@ -46,7 +132,7 @@ function VoiceBubble({ message, isMine }) {
       audio.pause();
       setPlaying(false);
     } else {
-      audio.play().catch(() => {});
+      audio.play().catch(() => setPlaying(false));
       setPlaying(true);
     }
   };
@@ -57,7 +143,9 @@ function VoiceBubble({ message, isMine }) {
         <audio
           ref={audioRef}
           src={message.audio_data}
+          preload="metadata"
           onEnded={() => setPlaying(false)}
+          onError={() => setPlaying(false)}
         />
       )}
       <button
@@ -85,7 +173,7 @@ function VoiceBubble({ message, isMine }) {
         ))}
       </div>
       <span className="text-[11px] font-mono opacity-80">
-        {message.voice_duration_sec ? `${message.voice_duration_sec}s` : "Voice"}
+        {formatVoiceDuration(message.voice_duration_sec)}
       </span>
     </div>
   );
@@ -266,46 +354,13 @@ const MessageItem = React.memo(function MessageItem({
                   <div className="space-y-2">
                 {Array.isArray(m.media) && m.media.length > 0 && (
                   <div className="space-y-2">
-                    {m.media.map((asset) =>
-                      asset.media_type === "image" ? (
-                        <div key={asset.id} className="relative group">
-                          <img
-                            src={withMediaToken(asset.url)}
-                            alt={asset.original_filename}
-                            onClick={() => onOpenImage(asset)}
-                            className="max-h-64 w-full rounded-xl object-cover cursor-pointer"
-                          />
-                          <a
-                            href={withMediaToken(asset.download_url)}
-                            download={asset.original_filename}
-                            title="Download image"
-                            aria-label="Download image"
-                            className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-black/65 text-white opacity-90 hover:opacity-100"
-                          >
-                            <Download size={13} />
-                          </a>
-                        </div>
-                      ) : (
-                        <div key={asset.id} className="space-y-1">
-                          <video
-                            src={withMediaToken(asset.url)}
-                            controls
-                            muted
-                            playsInline
-                            preload="metadata"
-                            className="max-h-64 w-full rounded-xl bg-black"
-                          />
-                          <a
-                            href={withMediaToken(asset.download_url)}
-                            download={asset.original_filename}
-                            className="inline-flex items-center gap-1 text-[11px] opacity-80 hover:opacity-100 underline"
-                          >
-                            <Download size={11} />
-                            Download video
-                          </a>
-                        </div>
-                      )
-                    )}
+                    {m.media.map((asset) => (
+                      <ChatMediaAsset
+                        key={asset.id}
+                        asset={asset}
+                        onOpenImage={onOpenImage}
+                      />
+                    ))}
                   </div>
                 )}
                 {m.content && (
@@ -449,6 +504,7 @@ export default function MessagesPage() {
   const [selectedIds, setSelectedIds] = useState([]);
   const [groupName, setGroupName] = useState("");
   const [recording, setRecording] = useState(false);
+  const [uploadingVoice, setUploadingVoice] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [voiceError, setVoiceError] = useState("");
   const [sendError, setSendError] = useState("");
@@ -481,6 +537,8 @@ export default function MessagesPage() {
   const recorderRef = useRef(null);
   const chunksRef = useRef([]);
   const timerRef = useRef(null);
+  const recordingStartedAtRef = useRef(0);
+  const recordingCancelledRef = useRef(false);
   const activeIdRef = useRef(activeId);
   activeIdRef.current = activeId;
   const lastSyncRef = useRef(0);
@@ -1124,53 +1182,107 @@ export default function MessagesPage() {
 
   const startVoiceRecording = async () => {
     setVoiceError("");
-    if (!navigator.mediaDevices?.getUserMedia) {
+    if (recording || uploadingVoice) return;
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
       setVoiceError("Voice recording is not supported in this browser.");
       return;
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const recorder = new MediaRecorder(stream);
+      const preferredTypes = [
+        "audio/webm;codecs=opus",
+        "audio/webm",
+        "audio/mp4",
+        "audio/ogg;codecs=opus",
+      ];
+      const supportedMime =
+        typeof MediaRecorder.isTypeSupported === "function"
+          ? preferredTypes.find((t) => MediaRecorder.isTypeSupported(t)) || ""
+          : "";
+      const recorder = supportedMime
+        ? new MediaRecorder(stream, { mimeType: supportedMime })
+        : new MediaRecorder(stream);
+
       chunksRef.current = [];
+      recordingCancelledRef.current = false;
+      recordingStartedAtRef.current = Date.now();
+
       recorder.ondataavailable = (ev) => {
-        if (ev.data.size > 0) chunksRef.current.push(ev.data);
+        if (ev.data && ev.data.size > 0) {
+          chunksRef.current.push(ev.data);
+        }
       };
-      recorder.onstop = async () => {
+
+      recorder.onstop = () => {
         stream.getTracks().forEach((t) => t.stop());
         clearInterval(timerRef.current);
-        const duration = Math.max(1, recordSeconds);
+        const elapsedSec = Math.max(
+          1,
+          Math.round((Date.now() - recordingStartedAtRef.current) / 1000)
+        );
         setRecordSeconds(0);
-        const blob = new Blob(chunksRef.current, { type: "audio/webm" });
+
+        if (recordingCancelledRef.current) {
+          chunksRef.current = [];
+          return;
+        }
+
+        const mimeType =
+          recorder.mimeType || supportedMime || chunksRef.current[0]?.type || "audio/webm";
+        const blob = new Blob(chunksRef.current, { type: mimeType });
+        chunksRef.current = [];
+        if (blob.size === 0) {
+          setVoiceError("Recording was empty. Please try again.");
+          return;
+        }
+
         const reader = new FileReader();
+        reader.onerror = () => {
+          setUploadingVoice(false);
+          setVoiceError("Could not process recorded audio.");
+        };
         reader.onloadend = async () => {
-          if (!activeIdRef.current) return;
-          forceScrollRef.current = true;
-          const created = await apiFetch(
-            `/api/conversations/${activeIdRef.current}/messages`,
-            {
-              method: "POST",
-              body: JSON.stringify({
-                content: "Voice message",
-                message_type: "voice",
-                voice_duration_sec: duration,
-                audio_data: reader.result,
-              }),
-            }
-          );
-          setMessages((prev) =>
-            prev.some((m) => m.id === created.id) ? prev : [...prev, created]
-          );
-          updateConversationPreview(created);
+          if (!activeIdRef.current || !reader.result) {
+            setUploadingVoice(false);
+            return;
+          }
+          setUploadingVoice(true);
+          try {
+            forceScrollRef.current = true;
+            const created = await apiFetch(
+              `/api/conversations/${activeIdRef.current}/messages`,
+              {
+                method: "POST",
+                body: JSON.stringify({
+                  content: "Voice message",
+                  message_type: "voice",
+                  voice_duration_sec: Math.min(600, elapsedSec),
+                  audio_data: reader.result,
+                }),
+              }
+            );
+            setMessages((prev) =>
+              prev.some((m) => m.id === created.id) ? prev : [...prev, created]
+            );
+            updateConversationPreview(created);
+          } catch (err) {
+            setVoiceError(err?.message || "Failed to send voice message.");
+          } finally {
+            setUploadingVoice(false);
+          }
         };
         reader.readAsDataURL(blob);
       };
+
       recorderRef.current = recorder;
-      recorder.start();
+      recorder.start(250);
       setRecording(true);
       setRecordSeconds(0);
       timerRef.current = setInterval(() => {
-        setRecordSeconds((s) => s + 1);
-      }, 1000);
+        setRecordSeconds(
+          Math.max(0, Math.floor((Date.now() - recordingStartedAtRef.current) / 1000))
+        );
+      }, 250);
     } catch {
       setVoiceError("Microphone permission denied or unavailable.");
     }
@@ -1178,8 +1290,18 @@ export default function MessagesPage() {
 
   const stopVoiceRecording = () => {
     if (recorderRef.current && recording) {
+      recordingCancelledRef.current = false;
       recorderRef.current.stop();
       setRecording(false);
+    }
+  };
+
+  const cancelVoiceRecording = () => {
+    if (recorderRef.current && recording) {
+      recordingCancelledRef.current = true;
+      recorderRef.current.stop();
+      setRecording(false);
+      setRecordSeconds(0);
     }
   };
 
@@ -1859,8 +1981,9 @@ export default function MessagesPage() {
                 {!recording ? (
                   <button
                     type="button"
+                    disabled={uploadingVoice}
                     onClick={startVoiceRecording}
-                    className="p-2.5 rounded-xl border cursor-pointer shrink-0 transition-colors"
+                    className="p-2.5 rounded-xl border cursor-pointer shrink-0 transition-colors disabled:opacity-50"
                     style={{
                       backgroundColor: "var(--surface-elevated)",
                       borderColor: "var(--border)",
@@ -1869,17 +1992,37 @@ export default function MessagesPage() {
                     title="Record voice message"
                     aria-label="Record voice message"
                   >
-                    <Mic size={16} />
+                    {uploadingVoice ? (
+                      <Loader2 size={16} className="animate-spin" />
+                    ) : (
+                      <Mic size={16} />
+                    )}
                   </button>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={stopVoiceRecording}
-                    className="px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer shrink-0 bg-rose-500 text-white"
-                  >
-                    <Square size={12} fill="currentColor" />
-                    <span>{recordSeconds}s</span>
-                  </button>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={cancelVoiceRecording}
+                      className="p-2 rounded-xl border cursor-pointer text-rose-500"
+                      style={{
+                        backgroundColor: "var(--surface-elevated)",
+                        borderColor: "var(--border)",
+                      }}
+                      title="Cancel recording"
+                      aria-label="Cancel voice recording"
+                    >
+                      <X size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={stopVoiceRecording}
+                      className="px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer bg-rose-500 text-white"
+                      title="Stop and send voice message"
+                    >
+                      <Square size={12} fill="currentColor" />
+                      <span>{formatVoiceDuration(recordSeconds)}</span>
+                    </button>
+                  </div>
                 )}
 
                 <textarea

@@ -371,7 +371,7 @@ class ReadReceiptRequest(BaseModel):
 class MessageCreateRequest(BaseModel):
     content: str = Field(default="", max_length=4000)
     message_type: Literal["text", "voice", "image", "video"] = "text"
-    voice_duration_sec: Optional[int] = Field(default=None, ge=1, le=300)
+    voice_duration_sec: Optional[int] = Field(default=None, ge=1, le=600)
     audio_data: Optional[str] = None
     media_ids: List[int] = Field(default_factory=list)
     reply_to_id: Optional[int] = None
