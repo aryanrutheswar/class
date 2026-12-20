@@ -1,6 +1,6 @@
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import case, func, or_
+from sqlalchemy import case, delete, func, inspect as sa_inspect, or_, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -218,7 +218,107 @@ def delete_my_account(
         _delete_asset_storage_best_effort(asset)
 
     try:
-        db.delete(current_user)
+        uid = current_user.id
+        bind = db.get_bind()
+        insp = sa_inspect(bind)
+
+        # Delete dependent records in safe order without triggering ORM cascades on optional 0003 tables
+        if insp.has_table("story_views"):
+            db.execute(text("DELETE FROM story_views WHERE viewer_id = :uid"), {"uid": uid})
+        if insp.has_table("stories"):
+            db.execute(text("DELETE FROM stories WHERE author_id = :uid"), {"uid": uid})
+        if insp.has_table("message_reactions"):
+            db.execute(text("DELETE FROM message_reactions WHERE user_id = :uid"), {"uid": uid})
+        if insp.has_table("messages"):
+            db.execute(
+                text(
+                    "UPDATE messages SET reply_to_id = NULL WHERE sender_id = :uid"
+                ),
+                {"uid": uid},
+            )
+            db.execute(text("DELETE FROM messages WHERE sender_id = :uid"), {"uid": uid})
+        if insp.has_table("conversation_members"):
+            db.execute(
+                text("DELETE FROM conversation_members WHERE user_id = :uid"),
+                {"uid": uid},
+            )
+        if insp.has_table("conversations"):
+            db.execute(
+                text("DELETE FROM conversations WHERE created_by = :uid"),
+                {"uid": uid},
+            )
+        if insp.has_table("poll_votes"):
+            db.execute(text("DELETE FROM poll_votes WHERE user_id = :uid"), {"uid": uid})
+        if insp.has_table("comments"):
+            db.execute(text("DELETE FROM comments WHERE author_id = :uid"), {"uid": uid})
+        if insp.has_table("post_likes"):
+            db.execute(text("DELETE FROM post_likes WHERE user_id = :uid"), {"uid": uid})
+        if insp.has_table("post_bookmarks"):
+            db.execute(text("DELETE FROM post_bookmarks WHERE user_id = :uid"), {"uid": uid})
+        if insp.has_table("posts"):
+            db.execute(text("DELETE FROM posts WHERE author_id = :uid"), {"uid": uid})
+        if insp.has_table("notifications"):
+            db.execute(
+                text("DELETE FROM notifications WHERE user_id = :uid OR actor_id = :uid"),
+                {"uid": uid},
+            )
+        if insp.has_table("follows"):
+            db.execute(
+                text("DELETE FROM follows WHERE follower_id = :uid OR following_id = :uid"),
+                {"uid": uid},
+            )
+        if insp.has_table("user_blocks"):
+            db.execute(
+                text("DELETE FROM user_blocks WHERE blocker_id = :uid OR blocked_id = :uid"),
+                {"uid": uid},
+            )
+        if insp.has_table("community_members"):
+            db.execute(
+                text("DELETE FROM community_members WHERE user_id = :uid"),
+                {"uid": uid},
+            )
+        if insp.has_table("communities"):
+            db.execute(
+                text("UPDATE communities SET created_by = NULL WHERE created_by = :uid"),
+                {"uid": uid},
+            )
+        if insp.has_table("media_assets"):
+            db.execute(
+                text("DELETE FROM media_assets WHERE uploader_id = :uid"),
+                {"uid": uid},
+            )
+        if insp.has_table("user_preferences"):
+            db.execute(
+                text("DELETE FROM user_preferences WHERE user_id = :uid"),
+                {"uid": uid},
+            )
+        if insp.has_table("user_roles"):
+            db.execute(
+                text("UPDATE user_roles SET assigned_by = NULL WHERE assigned_by = :uid"),
+                {"uid": uid},
+            )
+            db.execute(
+                text("UPDATE user_roles SET revoked_by = NULL WHERE revoked_by = :uid"),
+                {"uid": uid},
+            )
+            db.execute(text("DELETE FROM user_roles WHERE user_id = :uid"), {"uid": uid})
+        if insp.has_table("investigator_credentials"):
+            db.execute(
+                text("DELETE FROM investigator_credentials WHERE user_id = :uid"),
+                {"uid": uid},
+            )
+        if insp.has_table("investigation_access_grants"):
+            db.execute(
+                text("DELETE FROM investigation_access_grants WHERE investigator_id = :uid"),
+                {"uid": uid},
+            )
+        if insp.has_table("admin_activity_logs"):
+            db.execute(
+                text("UPDATE admin_activity_logs SET actor_id = NULL WHERE actor_id = :uid"),
+                {"uid": uid},
+            )
+
+        db.execute(delete(User).where(User.id == uid))
         db.commit()
     except IntegrityError:
         db.rollback()
