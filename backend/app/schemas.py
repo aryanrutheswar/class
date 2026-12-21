@@ -361,7 +361,7 @@ class MessageReactionSummary(BaseModel):
 
 
 class MessageReactionRequest(BaseModel):
-    emoji: str = Field(min_length=1, max_length=16)
+    emoji: str = Field(min_length=1, max_length=32)
 
 
 class ReadReceiptRequest(BaseModel):

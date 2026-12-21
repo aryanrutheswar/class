@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   AlertCircle,
@@ -34,6 +34,8 @@ import MediaLightbox from "../components/MediaLightbox";
 import { useAuth } from "../context/AuthContext";
 import { apiFetch, getStoredToken, uploadMediaFile, withMediaToken } from "../utils/api";
 import { notifyDeviceNewMessage } from "../utils/deviceNotifications";
+
+const EmojiPicker = React.lazy(() => import("emoji-picker-react"));
 
 function formatVoiceDuration(sec) {
   if (!sec || sec <= 0) return "Voice";
@@ -121,60 +123,193 @@ function ChatMediaAsset({ asset, onOpenImage }) {
   );
 }
 
+function encodeWavPcm16(chunks, inputSampleRate, targetSampleRate = 16000) {
+  const totalLength = chunks.reduce((acc, c) => acc + c.length, 0);
+  if (!totalLength) return null;
+
+  const merged = new Float32Array(totalLength);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.length;
+  }
+
+  let samples = merged;
+  let sampleRate = inputSampleRate || targetSampleRate;
+  if (sampleRate > targetSampleRate) {
+    const ratio = sampleRate / targetSampleRate;
+    const newLength = Math.max(1, Math.floor(merged.length / ratio));
+    const resampled = new Float32Array(newLength);
+    for (let i = 0; i < newLength; i += 1) {
+      const pos = i * ratio;
+      const idx = Math.floor(pos);
+      const frac = pos - idx;
+      const s0 = merged[idx] || 0;
+      const s1 = merged[Math.min(idx + 1, merged.length - 1)] || 0;
+      resampled[i] = s0 + (s1 - s0) * frac;
+    }
+    samples = resampled;
+    sampleRate = targetSampleRate;
+  }
+
+  const dataLength = samples.length * 2;
+  const buffer = new ArrayBuffer(44 + dataLength);
+  const view = new DataView(buffer);
+
+  const writeString = (pos, str) => {
+    for (let i = 0; i < str.length; i += 1) {
+      view.setUint8(pos + i, str.charCodeAt(i));
+    }
+  };
+
+  writeString(0, "RIFF");
+  view.setUint32(4, 36 + dataLength, true);
+  writeString(8, "WAVE");
+  writeString(12, "fmt ");
+  view.setUint32(16, 16, true); // PCM chunk size
+  view.setUint16(20, 1, true); // PCM format
+  view.setUint16(22, 1, true); // Mono
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true); // Byte rate
+  view.setUint16(32, 2, true); // Block align
+  view.setUint16(34, 16, true); // Bits per sample
+  writeString(36, "data");
+  view.setUint32(40, dataLength, true);
+
+  let byteOffset = 44;
+  for (let i = 0; i < samples.length; i += 1) {
+    const clamped = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(byteOffset, clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff, true);
+    byteOffset += 2;
+  }
+
+  return new Blob([buffer], { type: "audio/wav" });
+}
+
+function dataUrlToBlobUrl(dataUrl) {
+  if (!dataUrl || typeof dataUrl !== "string") return "";
+  if (!dataUrl.startsWith("data:")) return dataUrl;
+  try {
+    const [meta, b64] = dataUrl.split(",", 2);
+    if (!b64) return dataUrl;
+    const mimeMatch = /data:([^;]+)/i.exec(meta || "");
+    const mime = mimeMatch ? mimeMatch[1] : "audio/webm";
+    const binary = atob(b64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return URL.createObjectURL(new Blob([bytes], { type: mime }));
+  } catch {
+    return dataUrl;
+  }
+}
+
 function VoiceBubble({ message, isMine }) {
   const audioRef = useRef(null);
   const [playing, setPlaying] = useState(false);
+  const [playError, setPlayError] = useState(false);
+  const [playProgress, setPlayProgress] = useState(0);
+  const [audioSrc, setAudioSrc] = useState("");
 
-  const togglePlay = () => {
+  useEffect(() => {
+    setPlayError(false);
+    setPlaying(false);
+    setPlayProgress(0);
+    if (!message.audio_data) {
+      setAudioSrc("");
+      return;
+    }
+    const objUrl = dataUrlToBlobUrl(message.audio_data);
+    setAudioSrc(objUrl);
+    return () => {
+      if (objUrl && objUrl.startsWith("blob:")) {
+        URL.revokeObjectURL(objUrl);
+      }
+    };
+  }, [message.audio_data]);
+
+  const togglePlay = async () => {
     const audio = audioRef.current;
-    if (!audio) return;
+    if (!audio || !audioSrc) {
+      setPlayError(true);
+      return;
+    }
     if (playing) {
       audio.pause();
       setPlaying(false);
     } else {
-      audio.play().catch(() => setPlaying(false));
-      setPlaying(true);
+      setPlayError(false);
+      try {
+        await audio.play();
+        setPlaying(true);
+      } catch {
+        setPlaying(false);
+        setPlayError(true);
+      }
     }
   };
 
   return (
-    <div className="flex items-center gap-2.5 min-w-[190px]">
-      {message.audio_data && (
-        <audio
-          ref={audioRef}
-          src={message.audio_data}
-          preload="metadata"
-          onEnded={() => setPlaying(false)}
-          onError={() => setPlaying(false)}
-        />
-      )}
-      <button
-        type="button"
-        onClick={togglePlay}
-        className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 cursor-pointer"
-        style={{
-          backgroundColor: isMine ? "var(--accent-fg)" : "var(--accent-color)",
-          color: isMine ? "var(--accent-color)" : "var(--accent-fg)",
-        }}
-        aria-label={playing ? "Pause voice message" : "Play voice message"}
-      >
-        {playing ? <Pause size={13} /> : <Play size={13} />}
-      </button>
-      <div className="flex-1 flex items-center gap-1 h-5" aria-hidden="true">
-        {[40, 75, 55, 90, 45, 80, 60, 95, 50, 70].map((h, idx) => (
-          <span
-            key={idx}
-            className="flex-1 rounded-full opacity-80"
-            style={{
-              height: `${h}%`,
-              backgroundColor: isMine ? "var(--accent-fg)" : "var(--accent-ink)",
+    <div className="space-y-1 min-w-[200px]">
+      <div className="flex items-center gap-2.5">
+        {audioSrc && (
+          <audio
+            ref={audioRef}
+            src={audioSrc}
+            preload="auto"
+            onTimeUpdate={(e) => {
+              const a = e.currentTarget;
+              if (a.duration && Number.isFinite(a.duration)) {
+                setPlayProgress(Math.min(100, (a.currentTime / a.duration) * 100));
+              }
+            }}
+            onEnded={() => {
+              setPlaying(false);
+              setPlayProgress(0);
+            }}
+            onError={() => {
+              setPlaying(false);
+              setPlayError(true);
             }}
           />
-        ))}
+        )}
+        <button
+          type="button"
+          onClick={togglePlay}
+          className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 cursor-pointer"
+          style={{
+            backgroundColor: isMine ? "var(--accent-fg)" : "var(--accent-color)",
+            color: isMine ? "var(--accent-color)" : "var(--accent-fg)",
+          }}
+          aria-label={playing ? "Pause voice message" : "Play voice message"}
+        >
+          {playing ? <Pause size={13} /> : <Play size={13} />}
+        </button>
+        <div className="flex-1 flex items-center gap-1 h-5" aria-hidden="true">
+          {[40, 75, 55, 90, 45, 80, 60, 95, 50, 70].map((h, idx) => {
+            const barPct = ((idx + 1) / 10) * 100;
+            const activeBar = playProgress >= barPct - 5;
+            return (
+              <span
+                key={idx}
+                className="flex-1 rounded-full transition-opacity"
+                style={{
+                  height: `${h}%`,
+                  opacity: activeBar ? 1 : 0.45,
+                  backgroundColor: isMine ? "var(--accent-fg)" : "var(--accent-ink)",
+                }}
+              />
+            );
+          })}
+        </div>
+        <span className="text-[11px] font-mono opacity-85">
+          {formatVoiceDuration(message.voice_duration_sec)}
+        </span>
       </div>
-      <span className="text-[11px] font-mono opacity-80">
-        {formatVoiceDuration(message.voice_duration_sec)}
-      </span>
+      {playError && (
+        <div className="text-[10px] opacity-80">Audio unavailable in this browser</div>
+      )}
     </div>
   );
 }
@@ -214,6 +349,30 @@ function formatConvTime(iso) {
 
 const QUICK_REACTIONS = ["👍", "❤️", "😂", "🔥"];
 
+function applyOptimisticReaction(reactions = [], emoji, targetReacted) {
+  const list = Array.isArray(reactions) ? reactions.map((r) => ({ ...r })) : [];
+  const idx = list.findIndex((r) => r.emoji === emoji);
+  if (targetReacted) {
+    if (idx >= 0) {
+      if (!list[idx].reacted_by_me) {
+        list[idx].count = (list[idx].count || 0) + 1;
+        list[idx].reacted_by_me = true;
+      }
+    } else {
+      list.push({ emoji, count: 1, reacted_by_me: true });
+    }
+  } else if (idx >= 0 && list[idx].reacted_by_me) {
+    const nextCount = (list[idx].count || 1) - 1;
+    if (nextCount <= 0) {
+      list.splice(idx, 1);
+    } else {
+      list[idx].count = nextCount;
+      list[idx].reacted_by_me = false;
+    }
+  }
+  return list;
+}
+
 const MessageItem = React.memo(function MessageItem({
   m,
   isMine,
@@ -222,6 +381,7 @@ const MessageItem = React.memo(function MessageItem({
   onRetry,
   onReply,
   onReact,
+  onOpenReactionPicker,
   onDelete,
 }) {
   const isSending = m._status === "sending";
@@ -440,6 +600,16 @@ const MessageItem = React.memo(function MessageItem({
             ))}
             <button
               type="button"
+              onClick={() => onOpenReactionPicker(m.id)}
+              className="w-6 h-6 rounded-full flex items-center justify-center cursor-pointer hover:opacity-80"
+              style={{ color: "var(--text-secondary)" }}
+              title="All emojis"
+              aria-label="Choose any emoji reaction"
+            >
+              <Smile size={13} />
+            </button>
+            <button
+              type="button"
               onClick={() => onReply(m)}
               className="w-6 h-6 rounded-full flex items-center justify-center cursor-pointer hover:opacity-80"
               style={{ color: "var(--text-secondary)" }}
@@ -521,9 +691,11 @@ export default function MessagesPage() {
   );
   const [convSearch, setConvSearch] = useState("");
   const [showEmojiBar, setShowEmojiBar] = useState(false);
+  const [reactionPickerMessageId, setReactionPickerMessageId] = useState(null);
   const [showAttachMenu, setShowAttachMenu] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
 
+  const reactInFlightRef = useRef(new Set());
   const imageInputRef = useRef(null);
   const videoInputRef = useRef(null);
   const mobileCameraInputRef = useRef(null);
@@ -1073,6 +1245,30 @@ export default function MessagesPage() {
 
   const handleReactMessage = async (messageId, emoji) => {
     if (!activeId || messageId <= 0) return;
+    const opKey = `${messageId}:${emoji}`;
+    if (reactInFlightRef.current.has(opKey)) return;
+
+    const targetMsg = messages.find((m) => m.id === messageId);
+    const wasReacted = Boolean(
+      targetMsg?.reactions?.find((r) => r.emoji === emoji)?.reacted_by_me
+    );
+    const targetReacted = !wasReacted;
+
+    reactInFlightRef.current.add(opKey);
+    setSendError("");
+
+    // Optimistic UI update
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.id === messageId
+          ? {
+              ...m,
+              reactions: applyOptimisticReaction(m.reactions, emoji, targetReacted),
+            }
+          : m
+      )
+    );
+
     try {
       const updated = await apiFetch(
         `/api/conversations/${activeId}/messages/${messageId}/reactions`,
@@ -1084,8 +1280,21 @@ export default function MessagesPage() {
       setMessages((prev) =>
         prev.map((m) => (m.id === messageId ? { ...m, reactions: updated } : m))
       );
-    } catch {
-      // Ignore transient errors
+    } catch (err) {
+      // Roll back only our optimistic toggle while preserving any concurrent WS reactions
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === messageId
+            ? {
+                ...m,
+                reactions: applyOptimisticReaction(m.reactions, emoji, wasReacted),
+              }
+            : m
+        )
+      );
+      setSendError(err?.message || "Failed to update reaction.");
+    } finally {
+      reactInFlightRef.current.delete(opKey);
     }
   };
 
@@ -1180,15 +1389,164 @@ export default function MessagesPage() {
     setSearchParams({ conv: String(conv.id) });
   };
 
+  const sendVoiceBlob = (blob, elapsedSec) => {
+    if (!blob || blob.size === 0) {
+      setVoiceError("Recording was empty. Please check your microphone and try again.");
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onerror = () => {
+      setUploadingVoice(false);
+      setVoiceError("Could not process recorded audio.");
+    };
+    reader.onloadend = async () => {
+      if (!activeIdRef.current || !reader.result) {
+        setUploadingVoice(false);
+        return;
+      }
+      setUploadingVoice(true);
+      try {
+        forceScrollRef.current = true;
+        const created = await apiFetch(
+          `/api/conversations/${activeIdRef.current}/messages`,
+          {
+            method: "POST",
+            body: JSON.stringify({
+              content: "Voice message",
+              message_type: "voice",
+              voice_duration_sec: Math.min(600, Math.max(1, elapsedSec)),
+              audio_data: reader.result,
+            }),
+          }
+        );
+        setMessages((prev) =>
+          prev.some((m) => m.id === created.id) ? prev : [...prev, created]
+        );
+        updateConversationPreview(created);
+      } catch (err) {
+        setVoiceError(err?.message || "Failed to send voice message.");
+      } finally {
+        setUploadingVoice(false);
+      }
+    };
+    reader.readAsDataURL(blob);
+  };
+
   const startVoiceRecording = async () => {
     setVoiceError("");
     if (recording || uploadingVoice) return;
-    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!navigator.mediaDevices?.getUserMedia || (!AudioCtx && typeof MediaRecorder === "undefined")) {
       setVoiceError("Voice recording is not supported in this browser.");
       return;
     }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+        });
+      } catch {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      }
+
+      const audioTracks = stream.getAudioTracks();
+      if (!audioTracks.length) {
+        stream.getTracks().forEach((t) => t.stop());
+        setVoiceError("No microphone input track found.");
+        return;
+      }
+      audioTracks.forEach((t) => {
+        t.enabled = true;
+      });
+
+      recordingCancelledRef.current = false;
+      recordingStartedAtRef.current = Date.now();
+
+      if (AudioCtx) {
+        try {
+          const audioCtx = new AudioCtx();
+          if (audioCtx.state === "suspended") {
+            await audioCtx.resume();
+          }
+          const source = audioCtx.createMediaStreamSource(stream);
+          const processor = audioCtx.createScriptProcessor(4096, 1, 1);
+          const muteGain = audioCtx.createGain();
+          muteGain.gain.value = 0;
+
+          const pcmChunks = [];
+          let stopped = false;
+
+          processor.onaudioprocess = (ev) => {
+            if (stopped) return;
+            const channelData = ev.inputBuffer.getChannelData(0);
+            pcmChunks.push(new Float32Array(channelData));
+          };
+
+          source.connect(processor);
+          processor.connect(muteGain);
+          muteGain.connect(audioCtx.destination);
+
+          recorderRef.current = {
+            stop: () => {
+              if (stopped) return;
+              stopped = true;
+              try {
+                processor.disconnect();
+                source.disconnect();
+                muteGain.disconnect();
+              } catch {
+                // ignore disconnect errors
+              }
+              stream.getTracks().forEach((t) => t.stop());
+              clearInterval(timerRef.current);
+              const elapsedSec = Math.max(
+                1,
+                Math.round((Date.now() - recordingStartedAtRef.current) / 1000)
+              );
+              setRecordSeconds(0);
+              const inputRate = audioCtx.sampleRate || 44100;
+              audioCtx.close().catch(() => {});
+
+              if (recordingCancelledRef.current) {
+                pcmChunks.length = 0;
+                return;
+              }
+
+              const wavBlob = encodeWavPcm16(pcmChunks, inputRate, 16000);
+              pcmChunks.length = 0;
+              if (!wavBlob || wavBlob.size <= 44) {
+                setVoiceError("Recording was empty. Please check your microphone and try again.");
+                return;
+              }
+              sendVoiceBlob(wavBlob, elapsedSec);
+            },
+          };
+
+          setRecording(true);
+          setRecordSeconds(0);
+          timerRef.current = setInterval(() => {
+            setRecordSeconds(
+              Math.max(0, Math.floor((Date.now() - recordingStartedAtRef.current) / 1000))
+            );
+          }, 250);
+          return;
+        } catch {
+          // Fall back to MediaRecorder if AudioContext setup fails
+        }
+      }
+
+      if (typeof MediaRecorder === "undefined") {
+        stream.getTracks().forEach((t) => t.stop());
+        setVoiceError("Voice recording is not supported in this browser.");
+        return;
+      }
+
       const preferredTypes = [
         "audio/webm;codecs=opus",
         "audio/webm",
@@ -1204,9 +1562,6 @@ export default function MessagesPage() {
         : new MediaRecorder(stream);
 
       chunksRef.current = [];
-      recordingCancelledRef.current = false;
-      recordingStartedAtRef.current = Date.now();
-
       recorder.ondataavailable = (ev) => {
         if (ev.data && ev.data.size > 0) {
           chunksRef.current.push(ev.data);
@@ -1227,51 +1582,12 @@ export default function MessagesPage() {
           return;
         }
 
-        const mimeType =
+        const rawMime =
           recorder.mimeType || supportedMime || chunksRef.current[0]?.type || "audio/webm";
-        const blob = new Blob(chunksRef.current, { type: mimeType });
+        const cleanMime = rawMime.split(";")[0] || "audio/webm";
+        const blob = new Blob(chunksRef.current, { type: cleanMime });
         chunksRef.current = [];
-        if (blob.size === 0) {
-          setVoiceError("Recording was empty. Please try again.");
-          return;
-        }
-
-        const reader = new FileReader();
-        reader.onerror = () => {
-          setUploadingVoice(false);
-          setVoiceError("Could not process recorded audio.");
-        };
-        reader.onloadend = async () => {
-          if (!activeIdRef.current || !reader.result) {
-            setUploadingVoice(false);
-            return;
-          }
-          setUploadingVoice(true);
-          try {
-            forceScrollRef.current = true;
-            const created = await apiFetch(
-              `/api/conversations/${activeIdRef.current}/messages`,
-              {
-                method: "POST",
-                body: JSON.stringify({
-                  content: "Voice message",
-                  message_type: "voice",
-                  voice_duration_sec: Math.min(600, elapsedSec),
-                  audio_data: reader.result,
-                }),
-              }
-            );
-            setMessages((prev) =>
-              prev.some((m) => m.id === created.id) ? prev : [...prev, created]
-            );
-            updateConversationPreview(created);
-          } catch (err) {
-            setVoiceError(err?.message || "Failed to send voice message.");
-          } finally {
-            setUploadingVoice(false);
-          }
-        };
-        reader.readAsDataURL(blob);
+        sendVoiceBlob(blob, elapsedSec);
       };
 
       recorderRef.current = recorder;
@@ -1735,6 +2051,10 @@ export default function MessagesPage() {
                         onRetry={handleRetryMessage}
                         onReply={(targetMsg) => setReplyTo(targetMsg)}
                         onReact={handleReactMessage}
+                        onOpenReactionPicker={(msgId) => {
+                          setShowEmojiBar(false);
+                          setReactionPickerMessageId((prev) => (prev === msgId ? null : msgId));
+                        }}
                         onDelete={handleDeleteMessage}
                       />
                     </React.Fragment>
@@ -1820,27 +2140,126 @@ export default function MessagesPage() {
 
               {showEmojiBar && (
                 <div
-                  className="px-3 py-2 border-t flex items-center gap-2 overflow-x-auto no-scrollbar"
+                  className="border-t px-2 pt-2 pb-1 relative"
                   style={{
                     borderColor: "var(--border)",
                     backgroundColor: "var(--surface-elevated)",
                   }}
                 >
-                  {["👍", "❤️", "🎉", "🔥", "👏", "😂", "🙌", "✨", "🎓", "💯"].map(
-                    (emoji) => (
-                      <button
-                        key={emoji}
-                        type="button"
-                        onClick={() => {
-                          handleTyping(`${text}${emoji}`);
-                          setShowEmojiBar(false);
-                        }}
-                        className="w-9 h-9 rounded-full flex items-center justify-center text-lg hover:scale-110 transition-transform cursor-pointer shrink-0"
+                  <div className="flex items-center justify-between px-1 pb-1.5">
+                    <span
+                      className="text-[11px] font-semibold"
+                      style={{ color: "var(--text-secondary)" }}
+                    >
+                      All Emojis
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowEmojiBar(false)}
+                      className="w-6 h-6 rounded-full flex items-center justify-center hover:opacity-80 cursor-pointer"
+                      style={{ color: "var(--text-secondary)" }}
+                      aria-label="Close emoji picker"
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                  <Suspense
+                    fallback={
+                      <div
+                        className="h-[340px] flex items-center justify-center text-xs gap-2"
+                        style={{ color: "var(--text-secondary)" }}
                       >
-                        {emoji}
+                        <Loader2 size={15} className="animate-spin" />
+                        Loading emojis...
+                      </div>
+                    }
+                  >
+                    <EmojiPicker
+                      width="100%"
+                      height={340}
+                      theme={
+                        typeof document !== "undefined" &&
+                        document.documentElement.classList.contains("dark")
+                          ? "dark"
+                          : "light"
+                      }
+                      lazyLoadEmojis
+                      searchPlaceholder="Search any emoji..."
+                      onEmojiClick={(emojiData) => {
+                        if (emojiData?.emoji) {
+                          handleTyping(`${text}${emojiData.emoji}`);
+                        }
+                      }}
+                    />
+                  </Suspense>
+                </div>
+              )}
+
+              {reactionPickerMessageId && (
+                <div
+                  className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+                  onClick={() => setReactionPickerMessageId(null)}
+                >
+                  <div
+                    className="rounded-2xl overflow-hidden shadow-2xl border max-w-[360px] w-full"
+                    style={{
+                      backgroundColor: "var(--surface)",
+                      borderColor: "var(--border)",
+                    }}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div
+                      className="flex items-center justify-between px-3 py-2 border-b"
+                      style={{ borderColor: "var(--border)" }}
+                    >
+                      <span
+                        className="text-xs font-semibold"
+                        style={{ color: "var(--text-primary)" }}
+                      >
+                        React with any emoji
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setReactionPickerMessageId(null)}
+                        className="w-7 h-7 rounded-full flex items-center justify-center hover:opacity-80 cursor-pointer"
+                        style={{ color: "var(--text-secondary)" }}
+                        aria-label="Close reaction picker"
+                      >
+                        <X size={15} />
                       </button>
-                    )
-                  )}
+                    </div>
+                    <Suspense
+                      fallback={
+                        <div
+                          className="h-[360px] flex items-center justify-center text-xs gap-2"
+                          style={{ color: "var(--text-secondary)" }}
+                        >
+                          <Loader2 size={15} className="animate-spin" />
+                          Loading emojis...
+                        </div>
+                      }
+                    >
+                      <EmojiPicker
+                        width="100%"
+                        height={360}
+                        theme={
+                          typeof document !== "undefined" &&
+                          document.documentElement.classList.contains("dark")
+                            ? "dark"
+                            : "light"
+                        }
+                        lazyLoadEmojis
+                        searchPlaceholder="Search any emoji..."
+                        onEmojiClick={(emojiData) => {
+                          if (emojiData?.emoji && reactionPickerMessageId) {
+                            const targetId = reactionPickerMessageId;
+                            setReactionPickerMessageId(null);
+                            handleReactMessage(targetId, emojiData.emoji);
+                          }
+                        }}
+                      />
+                    </Suspense>
+                  </div>
                 </div>
               )}
 

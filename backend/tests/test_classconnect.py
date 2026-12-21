@@ -1271,4 +1271,101 @@ def test_phase1_two_account_media_and_voice(client):
     assert 120 in durations
 
 
+def test_phase2_simultaneous_reactions_and_ws_broadcast(client):
+    from concurrent.futures import ThreadPoolExecutor
+
+    suffix = uuid.uuid4().hex[:8]
+    student_a = _register_and_verify(client, f"p2a_{suffix}")
+    student_b = _register_and_verify(client, f"p2b_{suffix}")
+    student_c = _register_and_verify(client, f"p2c_{suffix}")
+    ha = {"Authorization": f"Bearer {student_a['token']}"}
+    hb = {"Authorization": f"Bearer {student_b['token']}"}
+    hc = {"Authorization": f"Bearer {student_c['token']}"}
+
+    conv = client.post(
+        "/api/conversations",
+        json={"member_ids": [student_b["user"]["id"]], "is_group": False},
+        headers=ha,
+    )
+    assert conv.status_code == 201
+    conv_id = conv.json()["id"]
+
+    msg_res = client.post(
+        f"/api/conversations/{conv_id}/messages",
+        json={"content": "React to this!", "message_type": "text"},
+        headers=ha,
+    )
+    assert msg_res.status_code == 201
+    msg_id = msg_res.json()["id"]
+
+    # Non-member cannot react
+    c_react = client.post(
+        f"/api/conversations/{conv_id}/messages/{msg_id}/reactions",
+        json={"emoji": "👍"},
+        headers=hc,
+    )
+    assert c_react.status_code == 403
+
+    # Connect Student B over WebSocket to verify authorized broadcast delivery
+    with client.websocket_connect(f"/ws/chat?token={student_b['token']}") as ws_b:
+        # Student A reacts with thumbs up
+        res_a1 = client.post(
+            f"/api/conversations/{conv_id}/messages/{msg_id}/reactions",
+            json={"emoji": "👍"},
+            headers=ha,
+        )
+        assert res_a1.status_code == 200
+        assert res_a1.json() == [{"emoji": "👍", "count": 1, "reacted_by_me": True}]
+
+        evt = ws_b.receive_json()
+        assert evt["event"] == "message_reaction"
+        assert evt["conversation_id"] == conv_id
+        assert evt["message_id"] == msg_id
+        assert evt["actor_id"] == student_a["user"]["id"]
+        assert evt["emoji"] == "👍"
+        assert evt["reacted"] is True
+        assert evt["reactions"] == [{"emoji": "👍", "count": 1, "reacted_by_me": False}]
+
+        # Student B also reacts with thumbs up -> count becomes 2
+        res_b1 = client.post(
+            f"/api/conversations/{conv_id}/messages/{msg_id}/reactions",
+            json={"emoji": "👍"},
+            headers=hb,
+        )
+        assert res_b1.status_code == 200
+        assert res_b1.json() == [{"emoji": "👍", "count": 2, "reacted_by_me": True}]
+
+        evt2 = ws_b.receive_json()
+        assert evt2["event"] == "message_reaction"
+        assert evt2["actor_id"] == student_b["user"]["id"]
+        assert evt2["reacted"] is True
+        assert evt2["reactions"] == [{"emoji": "👍", "count": 2, "reacted_by_me": False}]
+
+    # Simultaneous reactions from Student A and Student B
+    def _react(headers_arg, emoji_arg):
+        return client.post(
+            f"/api/conversations/{conv_id}/messages/{msg_id}/reactions",
+            json={"emoji": emoji_arg},
+            headers=headers_arg,
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f_a = pool.submit(_react, ha, "❤️")
+        f_b = pool.submit(_react, hb, "😂")
+        assert f_a.result().status_code == 200
+        assert f_b.result().status_code == 200
+
+    # Verify final state for both accounts
+    msgs_a = client.get(f"/api/conversations/{conv_id}/messages", headers=ha).json()
+    msgs_b = client.get(f"/api/conversations/{conv_id}/messages", headers=hb).json()
+    rx_a = {r["emoji"]: r for r in msgs_a[-1]["reactions"]}
+    rx_b = {r["emoji"]: r for r in msgs_b[-1]["reactions"]}
+    assert rx_a["👍"]["count"] == 2 and rx_a["👍"]["reacted_by_me"] is True
+    assert rx_a["❤️"]["count"] == 1 and rx_a["❤️"]["reacted_by_me"] is True
+    assert rx_a["😂"]["count"] == 1 and rx_a["😂"]["reacted_by_me"] is False
+    assert rx_b["😂"]["count"] == 1 and rx_b["😂"]["reacted_by_me"] is True
+    assert rx_b["❤️"]["count"] == 1 and rx_b["❤️"]["reacted_by_me"] is False
+
+
+
 

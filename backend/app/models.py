@@ -11,6 +11,7 @@ from sqlalchemy import (
     UniqueConstraint,
     false,
 )
+from sqlalchemy.dialects import mysql
 from sqlalchemy.dialects.mysql import MEDIUMTEXT
 from sqlalchemy.orm import deferred, relationship
 
@@ -383,7 +384,10 @@ class MessageReaction(Base):
     user_id = Column(
         Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    emoji = Column(String(16), nullable=False)
+    emoji = Column(
+        String(32).with_variant(mysql.VARCHAR(32, collation="utf8mb4_bin"), "mysql"),
+        nullable=False,
+    )
     created_at = Column(DateTime, nullable=False, default=utcnow)
 
     message = relationship("Message", back_populates="reactions")

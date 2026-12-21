@@ -86,6 +86,18 @@ def ensure_batch_features_schema(bind: Engine) -> None:
                     )
                 )
 
+            # Ensure message_reactions.emoji uses binary collation and VARCHAR(32) in MySQL so all Unicode/ZWJ emojis work without collision
+            if "mysql" in dialect and insp.has_table("message_reactions"):
+                col_info = conn.execute(
+                    text("SHOW FULL COLUMNS FROM message_reactions LIKE 'emoji'")
+                ).fetchone()
+                if col_info and (col_info[1] != "varchar(32)" or (len(col_info) > 2 and col_info[2] != "utf8mb4_bin")):
+                    conn.execute(
+                        text(
+                            "ALTER TABLE message_reactions MODIFY COLUMN emoji VARCHAR(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL"
+                        )
+                    )
+
             # Remove previously seeded example communities if any remain
             for slug in (
                 "cyber-security-club",

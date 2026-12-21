@@ -3,7 +3,9 @@ from collections import defaultdict
 from typing import Dict, List, Optional
 import anyio
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect, status
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import SessionLocal, get_db
@@ -542,22 +544,18 @@ async def delete_message(
     return {"deleted": True, "message_id": message_id}
 
 
-@router.post(
-    "/api/conversations/{conversation_id}/messages/{message_id}/reactions",
-    response_model=List[MessageReactionSummary],
-)
-async def toggle_message_reaction(
+def _toggle_reaction_sync(
+    db: Session,
     conversation_id: int,
     message_id: int,
-    payload: MessageReactionRequest,
-    current_user: User = Depends(get_verified_user),
-    db: Session = Depends(get_db),
+    user_id: int,
+    emoji: str,
 ):
     membership = (
         db.query(ConversationMember.id)
         .filter(
             ConversationMember.conversation_id == conversation_id,
-            ConversationMember.user_id == current_user.id,
+            ConversationMember.user_id == user_id,
         )
         .first()
     )
@@ -580,28 +578,44 @@ async def toggle_message_reaction(
             status_code=status.HTTP_404_NOT_FOUND, detail="Message not found"
         )
 
-    emoji = payload.emoji.strip()
     existing = (
         db.query(MessageReaction)
         .filter(
             MessageReaction.message_id == message_id,
-            MessageReaction.user_id == current_user.id,
+            MessageReaction.user_id == user_id,
             MessageReaction.emoji == emoji,
         )
         .first()
     )
     if existing:
         db.delete(existing)
+        reacted = False
     else:
-        db.add(MessageReaction(message_id=message_id, user_id=current_user.id, emoji=emoji))
-    db.commit()
+        db.add(MessageReaction(message_id=message_id, user_id=user_id, emoji=emoji))
+        reacted = True
+
+    try:
+        db.commit()
+    except IntegrityError:
+        # Handle concurrent duplicate reaction insert gracefully.
+        db.rollback()
+        reacted = (
+            db.query(MessageReaction.id)
+            .filter(
+                MessageReaction.message_id == message_id,
+                MessageReaction.user_id == user_id,
+                MessageReaction.emoji == emoji,
+            )
+            .first()
+            is not None
+        )
 
     all_reactions = (
         db.query(MessageReaction)
         .filter(MessageReaction.message_id == message_id)
         .all()
     )
-    summary_for_me = _build_reactions_summary(all_reactions, current_user.id)
+    summary_for_me = _build_reactions_summary(all_reactions, user_id)
     raw_counts = _build_reactions_summary(all_reactions, None)
 
     member_ids = [
@@ -610,19 +624,41 @@ async def toggle_message_reaction(
         .filter(ConversationMember.conversation_id == conversation_id)
         .all()
     ]
-    asyncio.create_task(
-        ws_manager.broadcast_to_users(
-            member_ids,
-            {
-                "event": "message_reaction",
-                "conversation_id": conversation_id,
-                "message_id": message_id,
-                "actor_id": current_user.id,
-                "emoji": emoji,
-                "reacted": existing is None,
-                "reactions": [r.model_dump() for r in raw_counts],
-            },
-        )
+    return summary_for_me, raw_counts, member_ids, reacted
+
+
+@router.post(
+    "/api/conversations/{conversation_id}/messages/{message_id}/reactions",
+    response_model=List[MessageReactionSummary],
+)
+async def toggle_message_reaction(
+    conversation_id: int,
+    message_id: int,
+    payload: MessageReactionRequest,
+    current_user: User = Depends(get_verified_user),
+    db: Session = Depends(get_db),
+):
+    emoji = payload.emoji.strip()
+    summary_for_me, raw_counts, member_ids, reacted = await run_in_threadpool(
+        _toggle_reaction_sync,
+        db,
+        conversation_id,
+        message_id,
+        current_user.id,
+        emoji,
+    )
+
+    await ws_manager.broadcast_to_users(
+        member_ids,
+        {
+            "event": "message_reaction",
+            "conversation_id": conversation_id,
+            "message_id": message_id,
+            "actor_id": current_user.id,
+            "emoji": emoji,
+            "reacted": reacted,
+            "reactions": [r.model_dump() for r in raw_counts],
+        },
     )
     return summary_for_me
 
