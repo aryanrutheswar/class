@@ -2,6 +2,7 @@ from datetime import timedelta
 import re
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session, joinedload
 
 from app.config import get_settings
@@ -34,6 +35,7 @@ from app.schemas import (
 from app.routers.users import get_blocked_user_ids
 from app.security import get_verified_user, has_account_status_column
 from app.storage import serialize_media_asset
+from app.websocket_manager import ws_manager
 
 router = APIRouter(prefix="/api/posts", tags=["posts"])
 
@@ -192,12 +194,14 @@ def list_posts(
     return [_serialize_post(p, current_user.id) for p in posts]
 
 
-@router.post("", response_model=PostResponse, status_code=status.HTTP_201_CREATED)
-def create_post(
+def _create_post_sync(
+    db: Session,
+    current_user_id: int,
     payload: PostCreateRequest,
-    current_user: User = Depends(get_verified_user),
-    db: Session = Depends(get_db),
 ):
+    current_user = db.query(User).filter(User.id == current_user_id).first()
+    if not current_user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
     content_clean = payload.content.strip()
     media_ids = list(dict.fromkeys(payload.media_ids or []))
     if not content_clean and not media_ids:
@@ -304,7 +308,37 @@ def create_post(
         .filter(Post.id == post.id)
         .first()
     )
-    return _serialize_post(loaded, current_user.id)
+    serialized = _serialize_post(loaded, current_user.id)
+    blocked_ids = set(get_blocked_user_ids(db, current_user.id))
+    return serialized, blocked_ids
+
+
+@router.post("", response_model=PostResponse, status_code=status.HTTP_201_CREATED)
+async def create_post(
+    payload: PostCreateRequest,
+    current_user: User = Depends(get_verified_user),
+    db: Session = Depends(get_db),
+):
+    serialized, blocked_ids = await run_in_threadpool(
+        _create_post_sync, db, current_user.id, payload
+    )
+    recipients = [uid for uid in ws_manager.online_user_ids() if uid not in blocked_ids]
+    if recipients:
+        public_post = serialized.model_copy(
+            update={
+                "liked_by_me": False,
+                "bookmarked_by_me": False,
+                "user_vote_option_id": None,
+            }
+        )
+        await ws_manager.broadcast_to_users(
+            recipients,
+            {
+                "event": "new_post",
+                "post": public_post.model_dump(mode="json"),
+            },
+        )
+    return serialized
 
 
 @router.put("/{post_id}", response_model=PostResponse)
@@ -419,22 +453,32 @@ def vote_poll(
     return _serialize_post(loaded, current_user.id)
 
 
-@router.delete("/{post_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_post(
-    post_id: int,
-    current_user: User = Depends(get_verified_user),
-    db: Session = Depends(get_db),
-):
+def _delete_post_sync(db: Session, post_id: int, current_user_id: int) -> None:
     post = db.query(Post).filter(Post.id == post_id).first()
     if not post:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Post not found")
-    if post.author_id != current_user.id:
+    if post.author_id != current_user_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You can only delete your own posts",
         )
     db.delete(post)
     db.commit()
+
+
+@router.delete("/{post_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_post(
+    post_id: int,
+    current_user: User = Depends(get_verified_user),
+    db: Session = Depends(get_db),
+):
+    await run_in_threadpool(_delete_post_sync, db, post_id, current_user.id)
+    recipients = ws_manager.online_user_ids()
+    if recipients:
+        await ws_manager.broadcast_to_users(
+            recipients,
+            {"event": "post_deleted", "post_id": post_id},
+        )
 
 
 @router.post("/{post_id}/like")

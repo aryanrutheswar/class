@@ -95,6 +95,30 @@ export default function ExplorePage() {
     };
   }, [query, category, selectedCommunityId]);
 
+  useEffect(() => {
+    const handleNewPost = (ev) => {
+      const incoming = ev.detail;
+      if (!incoming?.id) return;
+      if (query.trim()) return;
+      if (category !== "All" && incoming.category !== category) return;
+      if (selectedCommunityId && incoming.community_id !== selectedCommunityId) return;
+      setPosts((prev) =>
+        prev.some((p) => p.id === incoming.id) ? prev : [incoming, ...prev]
+      );
+    };
+    const handlePostDeleted = (ev) => {
+      const postId = ev.detail;
+      if (!postId) return;
+      setPosts((prev) => prev.filter((p) => p.id !== postId));
+    };
+    window.addEventListener("unicrew:new-post", handleNewPost);
+    window.addEventListener("unicrew:post-deleted", handlePostDeleted);
+    return () => {
+      window.removeEventListener("unicrew:new-post", handleNewPost);
+      window.removeEventListener("unicrew:post-deleted", handlePostDeleted);
+    };
+  }, [query, category, selectedCommunityId]);
+
   const handleToggleJoinCommunity = async (communityId) => {
     const res = await apiFetch(`/api/communities/${communityId}/join`, {
       method: "POST",

@@ -2140,7 +2140,11 @@ export default function MessagesPage() {
 
               {showEmojiBar && (
                 <div
-                  className="border-t px-2 pt-2 pb-1 relative"
+                  data-lenis-prevent
+                  data-lenis-prevent-wheel
+                  data-lenis-prevent-touch
+                  onWheel={(e) => e.stopPropagation()}
+                  className="border-t px-2 pt-2 pb-1 relative shrink-0 overscroll-contain"
                   style={{
                     borderColor: "var(--border)",
                     backgroundColor: "var(--surface-elevated)",
@@ -2197,7 +2201,11 @@ export default function MessagesPage() {
 
               {reactionPickerMessageId && (
                 <div
-                  className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+                  data-lenis-prevent
+                  data-lenis-prevent-wheel
+                  data-lenis-prevent-touch
+                  onWheel={(e) => e.stopPropagation()}
+                  className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 overscroll-contain"
                   onClick={() => setReactionPickerMessageId(null)}
                 >
                   <div

@@ -195,6 +195,12 @@ export default function Layout({
                 onClick: () => navigate(`/messages?conv=${msg.conversation_id}`),
               });
             }
+          } else if (data.event === "new_post" && data.post) {
+            window.dispatchEvent(new CustomEvent("unicrew:new-post", { detail: data.post }));
+          } else if (data.event === "post_deleted" && data.post_id) {
+            window.dispatchEvent(
+              new CustomEvent("unicrew:post-deleted", { detail: data.post_id })
+            );
           }
         } catch {
           // Ignore malformed packets
