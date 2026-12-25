@@ -51,6 +51,8 @@ def list_students(
         or_(
             User.username.ilike(like),
             User.full_name.ilike(like),
+            User.major.ilike(like),
+            User.university.ilike(like),
         ),
     )
     if has_account_status_column(db):

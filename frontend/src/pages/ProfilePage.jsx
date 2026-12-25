@@ -1404,7 +1404,11 @@ export default function ProfilePage() {
         open={showCreate}
         onClose={() => setShowCreate(false)}
         onCreated={(created) => {
-          setPosts((prev) => [created, ...prev]);
+          if (created?.id) {
+            setPosts((prev) =>
+              prev.some((p) => p.id === created.id) ? prev : [created, ...prev]
+            );
+          }
           setProfile((prev) =>
             prev ? { ...prev, posts_count: (prev.posts_count || 0) + 1 } : prev
           );

@@ -29,6 +29,7 @@ import {
   CompassNavIcon,
   GearNavIcon,
   HomeNavIcon,
+  SearchNavIcon,
   ShieldNavIcon,
   UserNavIcon,
   UsersNavIcon,
@@ -250,6 +251,7 @@ export default function Layout({
   const sideNavItems = [
     { to: "/", label: "Dashboard", icon: HomeNavIcon, end: true },
     { to: "/explore", label: "Explore", icon: CompassNavIcon },
+    { to: "/explore?tab=users", label: "Search", icon: SearchNavIcon, exactFull: true },
     { to: "/messages", label: "Messages", icon: ChatNavIcon, badge: unreadMsgCount },
     { to: "/notifications", label: "Notifications", icon: BellRingIcon, badge: unreadCount },
     { to: "/bookmarks", label: "Bookmarks", icon: BookmarkCheckIcon },

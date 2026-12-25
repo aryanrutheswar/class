@@ -155,6 +155,7 @@ export default function CreatePostModal({ open, onClose, onCreated }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (posting) return;
     setError("");
     if (!content.trim() && attachments.length === 0) {
       setError("Add a caption or attach at least one photo or video.");

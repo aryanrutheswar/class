@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import gsap from "gsap";
 import { Plus, Search, Sparkles } from "lucide-react";
@@ -25,6 +25,11 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(() => searchParams.get("compose") === "1");
   const feedRef = useRef(null);
+  const latestPostIdRef = useRef(0);
+  const pollingInFlightRef = useRef(false);
+  const feedEpochRef = useRef(0);
+  const scrollRestoreRef = useRef(null);
+  const hasAnimatedFeedRef = useRef(false);
 
   useEffect(() => {
     if (searchParams.get("compose") === "1") {
@@ -72,15 +77,42 @@ export default function DashboardPage() {
     };
   }, [user?.id, loadStories]);
 
+  useEffect(() => {
+    latestPostIdRef.current = posts.reduce(
+      (maxId, p) => (p?.id && p.id > maxId ? p.id : maxId),
+      0
+    );
+  }, [posts]);
+
+  useLayoutEffect(() => {
+    const snap = scrollRestoreRef.current;
+    if (!snap) return;
+    scrollRestoreRef.current = null;
+    const delta = document.documentElement.scrollHeight - snap.scrollHeight;
+    if (delta > 0) {
+      window.scrollTo(0, snap.scrollY + delta);
+    }
+  }, [posts]);
+
   const fetchPosts = useCallback(async () => {
+    const epoch = ++feedEpochRef.current;
+    hasAnimatedFeedRef.current = false;
     setLoading(true);
     try {
       const params = new URLSearchParams({ tab });
       if (search.trim()) params.set("q", search.trim());
       const data = await apiFetch(`/api/posts?${params.toString()}`);
-      setPosts(data);
+      if (epoch !== feedEpochRef.current) return;
+      const list = Array.isArray(data) ? data : [];
+      latestPostIdRef.current = list.reduce(
+        (maxId, p) => (p?.id && p.id > maxId ? p.id : maxId),
+        0
+      );
+      setPosts(list);
     } finally {
-      setLoading(false);
+      if (epoch === feedEpochRef.current) {
+        setLoading(false);
+      }
     }
   }, [tab, search]);
 
@@ -89,18 +121,101 @@ export default function DashboardPage() {
     return () => clearTimeout(timer);
   }, [fetchPosts]);
 
+  const pollNewPosts = useCallback(async () => {
+    if (document.visibilityState !== "visible") return;
+    if (search.trim()) return;
+    if (pollingInFlightRef.current) return;
+
+    const epoch = feedEpochRef.current;
+    const afterId = latestPostIdRef.current;
+    pollingInFlightRef.current = true;
+    try {
+      const params = new URLSearchParams({ tab });
+      if (afterId > 0) {
+        params.set("after_id", String(afterId));
+      }
+      const data = await apiFetch(`/api/posts?${params.toString()}`);
+      if (epoch !== feedEpochRef.current || !Array.isArray(data) || data.length === 0) {
+        return;
+      }
+
+      if (window.scrollY >= 40) {
+        scrollRestoreRef.current = {
+          scrollY: window.scrollY,
+          scrollHeight: document.documentElement.scrollHeight,
+        };
+      }
+
+      setPosts((prev) => {
+        const existingIds = new Set(prev.map((p) => p.id));
+        const fresh = data.filter((p) => p?.id && !existingIds.has(p.id));
+        if (fresh.length === 0) {
+          scrollRestoreRef.current = null;
+          return prev;
+        }
+        return [...fresh, ...prev];
+      });
+    } catch {
+      // Ignore transient background polling errors
+    } finally {
+      pollingInFlightRef.current = false;
+    }
+  }, [tab, search]);
+
+  useEffect(() => {
+    if (search.trim()) return undefined;
+
+    const intervalId = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        pollNewPosts();
+      }
+    }, 6000);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        pollNewPosts();
+      }
+    };
+    const handleFocusOrOnline = () => {
+      if (document.visibilityState === "visible") {
+        pollNewPosts();
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("focus", handleFocusOrOnline);
+    window.addEventListener("online", handleFocusOrOnline);
+
+    return () => {
+      clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("focus", handleFocusOrOnline);
+      window.removeEventListener("online", handleFocusOrOnline);
+    };
+  }, [search, pollNewPosts]);
+
   useEffect(() => {
     const handleNewPost = (ev) => {
       const incoming = ev.detail;
       if (!incoming?.id) return;
       if (search.trim()) return;
       if (tab === "following" && incoming.author?.id !== user?.id) {
-        fetchPosts();
+        pollNewPosts();
         return;
       }
-      setPosts((prev) =>
-        prev.some((p) => p.id === incoming.id) ? prev : [incoming, ...prev]
-      );
+      if (window.scrollY >= 40) {
+        scrollRestoreRef.current = {
+          scrollY: window.scrollY,
+          scrollHeight: document.documentElement.scrollHeight,
+        };
+      }
+      setPosts((prev) => {
+        if (prev.some((p) => p.id === incoming.id)) {
+          scrollRestoreRef.current = null;
+          return prev;
+        }
+        return [incoming, ...prev];
+      });
     };
     const handlePostDeleted = (ev) => {
       const postId = ev.detail;
@@ -113,12 +228,19 @@ export default function DashboardPage() {
       window.removeEventListener("unicrew:new-post", handleNewPost);
       window.removeEventListener("unicrew:post-deleted", handlePostDeleted);
     };
-  }, [tab, search, user?.id, fetchPosts]);
+  }, [tab, search, user?.id, pollNewPosts]);
 
   useEffect(() => {
-    if (loading || posts.length === 0 || prefersReducedMotion() || !feedRef.current) {
+    if (
+      loading ||
+      hasAnimatedFeedRef.current ||
+      posts.length === 0 ||
+      prefersReducedMotion() ||
+      !feedRef.current
+    ) {
       return;
     }
+    hasAnimatedFeedRef.current = true;
     const ctx = gsap.context(() => {
       gsap.fromTo(
         ".cc-feed-item",
@@ -360,7 +482,12 @@ export default function DashboardPage() {
         open={showModal}
         onClose={closeModal}
         onCreated={(created) => {
-          setPosts((prev) => [created, ...prev]);
+          if (created?.id) {
+            latestPostIdRef.current = Math.max(latestPostIdRef.current, created.id);
+            setPosts((prev) =>
+              prev.some((p) => p.id === created.id) ? prev : [created, ...prev]
+            );
+          }
           loadStories();
         }}
       />

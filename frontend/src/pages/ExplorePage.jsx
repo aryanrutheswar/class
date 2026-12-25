@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowRight, Award, Check, MessageCircle, Plus, Search, Users, X } from "lucide-react";
+import { ArrowRight, Award, Check, MessageCircle, Plus, Search, User, Users, X } from "lucide-react";
 import Avatar from "../components/Avatar";
 import Layout from "../components/Layout";
 import PostCard from "../components/PostCard";
@@ -24,9 +24,10 @@ export default function ExplorePage() {
   const [students, setStudents] = useState([]);
   const [posts, setPosts] = useState([]);
   const [communities, setCommunities] = useState([]);
-  const [activeTab, setActiveTab] = useState(() =>
-    searchParams.get("tab") === "communities" ? "communities" : "explore"
-  );
+  const [activeTab, setActiveTab] = useState(() => {
+    const t = searchParams.get("tab");
+    return t === "communities" || t === "users" ? t : "explore";
+  });
   const [selectedCommunityId, setSelectedCommunityId] = useState(() => {
     const cid = searchParams.get("community");
     return cid ? Number(cid) : null;
@@ -41,11 +42,16 @@ export default function ExplorePage() {
   const [query, setQuery] = useState(() => searchParams.get("q") || "");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const latestPostIdRef = useRef(0);
+  const pollingInFlightRef = useRef(false);
+  const feedEpochRef = useRef(0);
+  const scrollRestoreRef = useRef(null);
 
   useEffect(() => {
     const paramQ = searchParams.get("q");
     if (paramQ !== null) setQuery(paramQ);
-    setActiveTab(searchParams.get("tab") === "communities" ? "communities" : "explore");
+    const t = searchParams.get("tab");
+    setActiveTab(t === "communities" || t === "users" ? t : "explore");
     const cid = searchParams.get("community");
     setSelectedCommunityId(cid ? Number(cid) : null);
   }, [searchParams]);
@@ -57,7 +63,25 @@ export default function ExplorePage() {
   }, []);
 
   useEffect(() => {
+    latestPostIdRef.current = posts.reduce(
+      (maxId, p) => (p?.id && p.id > maxId ? p.id : maxId),
+      0
+    );
+  }, [posts]);
+
+  useLayoutEffect(() => {
+    const snap = scrollRestoreRef.current;
+    if (!snap) return;
+    scrollRestoreRef.current = null;
+    const delta = document.documentElement.scrollHeight - snap.scrollHeight;
+    if (delta > 0) {
+      window.scrollTo(0, snap.scrollY + delta);
+    }
+  }, [posts]);
+
+  useEffect(() => {
     let active = true;
+    const epoch = ++feedEpochRef.current;
     const trimmed = query.trim();
     const timer = setTimeout(async () => {
       setLoading(true);
@@ -76,24 +100,105 @@ export default function ExplorePage() {
         const [userList, postList] = await Promise.all([
           trimmed
             ? apiFetch(`/api/users?q=${encodeURIComponent(trimmed)}`)
+            : activeTab === "users"
+            ? apiFetch("/api/users/connections")
             : Promise.resolve([]),
-          apiFetch(`/api/posts?${params.toString()}`),
+          activeTab === "users"
+            ? Promise.resolve([])
+            : apiFetch(`/api/posts?${params.toString()}`),
         ]);
-        if (active) {
+        if (active && epoch === feedEpochRef.current) {
+          const safePosts = Array.isArray(postList) ? postList : [];
+          latestPostIdRef.current = safePosts.reduce(
+            (maxId, p) => (p?.id && p.id > maxId ? p.id : maxId),
+            0
+          );
           setStudents(Array.isArray(userList) ? userList : []);
-          setPosts(Array.isArray(postList) ? postList : []);
+          setPosts(safePosts);
         }
       } catch (err) {
-        if (active) setError(err.message || "Unable to load search results");
+        if (active && epoch === feedEpochRef.current) {
+          setError(err.message || "Unable to load search results");
+        }
       } finally {
-        if (active) setLoading(false);
+        if (active && epoch === feedEpochRef.current) setLoading(false);
       }
     }, 220);
     return () => {
       active = false;
       clearTimeout(timer);
     };
-  }, [query, category, selectedCommunityId]);
+  }, [query, category, selectedCommunityId, activeTab]);
+
+  const pollNewPosts = useCallback(async () => {
+    if (document.visibilityState !== "visible") return;
+    if (activeTab !== "explore") return;
+    if (query.trim()) return;
+    if (pollingInFlightRef.current) return;
+
+    const epoch = feedEpochRef.current;
+    const afterId = latestPostIdRef.current;
+    pollingInFlightRef.current = true;
+    try {
+      const params = new URLSearchParams({ tab: "all" });
+      if (category !== "All") params.set("q", category);
+      if (selectedCommunityId) params.set("community_id", String(selectedCommunityId));
+      if (afterId > 0) params.set("after_id", String(afterId));
+
+      const data = await apiFetch(`/api/posts?${params.toString()}`);
+      if (epoch !== feedEpochRef.current || !Array.isArray(data) || data.length === 0) {
+        return;
+      }
+
+      if (window.scrollY >= 40) {
+        scrollRestoreRef.current = {
+          scrollY: window.scrollY,
+          scrollHeight: document.documentElement.scrollHeight,
+        };
+      }
+
+      setPosts((prev) => {
+        const existingIds = new Set(prev.map((p) => p.id));
+        const fresh = data.filter((p) => p?.id && !existingIds.has(p.id));
+        if (fresh.length === 0) {
+          scrollRestoreRef.current = null;
+          return prev;
+        }
+        return [...fresh, ...prev];
+      });
+    } catch {
+      // Ignore transient background polling errors
+    } finally {
+      pollingInFlightRef.current = false;
+    }
+  }, [activeTab, query, category, selectedCommunityId]);
+
+  useEffect(() => {
+    if (activeTab !== "explore" || query.trim()) return undefined;
+
+    const intervalId = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        pollNewPosts();
+      }
+    }, 6000);
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === "visible") {
+        pollNewPosts();
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityOrFocus);
+    window.addEventListener("focus", handleVisibilityOrFocus);
+    window.addEventListener("online", handleVisibilityOrFocus);
+
+    return () => {
+      clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
+      window.removeEventListener("focus", handleVisibilityOrFocus);
+      window.removeEventListener("online", handleVisibilityOrFocus);
+    };
+  }, [activeTab, query, pollNewPosts]);
 
   useEffect(() => {
     const handleNewPost = (ev) => {
@@ -102,9 +207,19 @@ export default function ExplorePage() {
       if (query.trim()) return;
       if (category !== "All" && incoming.category !== category) return;
       if (selectedCommunityId && incoming.community_id !== selectedCommunityId) return;
-      setPosts((prev) =>
-        prev.some((p) => p.id === incoming.id) ? prev : [incoming, ...prev]
-      );
+      if (window.scrollY >= 40) {
+        scrollRestoreRef.current = {
+          scrollY: window.scrollY,
+          scrollHeight: document.documentElement.scrollHeight,
+        };
+      }
+      setPosts((prev) => {
+        if (prev.some((p) => p.id === incoming.id)) {
+          scrollRestoreRef.current = null;
+          return prev;
+        }
+        return [incoming, ...prev];
+      });
     };
     const handlePostDeleted = (ev) => {
       const postId = ev.detail;
@@ -117,7 +232,7 @@ export default function ExplorePage() {
       window.removeEventListener("unicrew:new-post", handleNewPost);
       window.removeEventListener("unicrew:post-deleted", handlePostDeleted);
     };
-  }, [query, category, selectedCommunityId]);
+  }, [query, category, selectedCommunityId, activeTab]);
 
   const handleToggleJoinCommunity = async (communityId) => {
     const res = await apiFetch(`/api/communities/${communityId}/join`, {
@@ -187,6 +302,18 @@ export default function ExplorePage() {
               </button>
               <button
                 type="button"
+                onClick={() => setSearchParams({ tab: "users" })}
+                className="px-4 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                style={{
+                  backgroundColor: activeTab === "users" ? "var(--accent-color)" : "transparent",
+                  color: activeTab === "users" ? "var(--accent-fg)" : "var(--text-secondary)",
+                }}
+              >
+                <User size={13} />
+                <span>Search Users</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => setSearchParams({ tab: "communities" })}
                 className="px-4 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                 style={{
@@ -226,31 +353,33 @@ export default function ExplorePage() {
           </div>
 
           {/* Category Filter Chips (single line on tablet/desktop) */}
-          <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 py-1">
-            {EXPLORE_CATEGORIES.map((cat) => {
-              const active = category === cat;
-              return (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setCategory(cat)}
-                  className="px-2.5 py-1.5 max-md:min-h-[36px] rounded-full text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors"
-                  style={{
-                    backgroundColor: active
-                      ? "var(--accent-color)"
-                      : "var(--surface)",
-                    color: active ? "var(--accent-fg)" : "var(--text-secondary)",
-                    border: active
-                      ? "1px solid var(--accent-border)"
-                      : "1px solid var(--border)",
-                  }}
-                >
-                  {cat !== "All" && <Award size={11} />}
-                  <span>{cat}</span>
-                </button>
-              );
-            })}
-          </div>
+          {activeTab === "explore" && (
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 py-1">
+              {EXPLORE_CATEGORIES.map((cat) => {
+                const active = category === cat;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setCategory(cat)}
+                    className="px-2.5 py-1.5 max-md:min-h-[36px] rounded-full text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors"
+                    style={{
+                      backgroundColor: active
+                        ? "var(--accent-color)"
+                        : "var(--surface)",
+                      color: active ? "var(--accent-fg)" : "var(--text-secondary)",
+                      border: active
+                        ? "1px solid var(--accent-border)"
+                        : "1px solid var(--border)",
+                    }}
+                  >
+                    {cat !== "All" && <Award size={11} />}
+                    <span>{cat}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {error && (
@@ -495,7 +624,7 @@ export default function ExplorePage() {
             </section>
 
             {/* Matching Achievements Grid (Reference Image 4) */}
-            {posts.length > 0 && (
+            {activeTab !== "users" && posts.length > 0 && (
               <section className="space-y-3">
                 <h2
                   className="text-xs font-bold uppercase tracking-wider px-1"

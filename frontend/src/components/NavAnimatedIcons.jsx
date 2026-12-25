@@ -45,6 +45,28 @@ export function CompassNavIcon({ size = 17, className = "", style }) {
   );
 }
 
+export function SearchNavIcon({ size = 17, className = "", style }) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={`cc-icon-search ${className}`}
+      style={style}
+      aria-hidden="true"
+    >
+      <circle className="cc-search-lens" cx="11" cy="11" r="7.5" />
+      <path className="cc-search-handle" d="M20 20l-3.8-3.8" />
+    </svg>
+  );
+}
+
 export function ChatNavIcon({ size = 17, className = "", style }) {
   return (
     <svg

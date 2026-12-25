@@ -714,6 +714,8 @@ MIT License, Copyright (c) OnlyCodeChannel (Amine Saradouni)
 .cc-home-door,
 .cc-compass-needle,
 .cc-compass-ring,
+.cc-search-lens,
+.cc-search-handle,
 .cc-chat-bubble,
 .cc-users-primary,
 .cc-users-secondary,
@@ -742,6 +744,25 @@ MIT License, Copyright (c) OnlyCodeChannel (Amine Saradouni)
 }
 .group:hover .cc-compass-ring {
   animation: ccRingPulse 0.6s ease-in-out;
+}
+
+.group:hover .cc-search-lens {
+  animation: ccSearchLens 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.group:hover .cc-search-handle {
+  animation: ccSearchHandle 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes ccSearchLens {
+  0%, 100% { transform: scale(1) translate(0, 0); }
+  40% { transform: scale(1.12) translate(-1px, -1px); }
+  75% { transform: scale(0.96) translate(0.5px, 0.5px); }
+}
+
+@keyframes ccSearchHandle {
+  0%, 100% { transform: translate(0, 0); }
+  40% { transform: translate(1.2px, 1.2px); }
+  75% { transform: translate(-0.4px, -0.4px); }
 }
 
 .group:hover .cc-chat-bubble {

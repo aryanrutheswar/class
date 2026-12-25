@@ -117,6 +117,7 @@ def list_posts(
     username: Optional[str] = Query(default=None),
     community_id: Optional[int] = Query(default=None),
     q: Optional[str] = Query(default=None, max_length=100),
+    after_id: Optional[int] = Query(default=None, ge=1),
     current_user: User = Depends(get_verified_user),
     db: Session = Depends(get_db),
 ):
@@ -170,6 +171,9 @@ def list_posts(
     if community_id is not None:
         query = query.filter(Post.community_id == community_id)
 
+    if after_id is not None:
+        query = query.filter(Post.id > after_id)
+
     if q and q.strip():
         raw_q = q.strip()
         if raw_q.startswith("#") and len(raw_q) > 1:
@@ -187,7 +191,7 @@ def list_posts(
 
     order_cols = (
         (Post.is_pinned.desc(), Post.created_at.desc(), Post.id.desc())
-        if tab == "user"
+        if tab == "user" and after_id is None
         else (Post.created_at.desc(), Post.id.desc())
     )
     posts = query.order_by(*order_cols).limit(100).all()
