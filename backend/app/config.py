@@ -50,6 +50,25 @@ class Settings(BaseSettings):
     oversight_unlock_ttl_minutes: int = 15
     auto_create_schema: bool = False
 
+    # Super Admin System (backend-only; NEVER expose to frontend or APIs)
+    super_admin_enabled: bool = False
+    super_admin_email: str = ""
+    super_admin_password_hash: str = ""
+    super_admin_session_ttl_minutes: int = 120
+    super_admin_cookie_name: str = "uc_sa_session"
+    super_admin_csrf_cookie_name: str = "uc_sa_csrf"
+    super_admin_cookie_secure: bool | None = None
+    super_admin_max_failed_attempts: int = 5
+    super_admin_lockout_minutes: int = 15
+
+    @property
+    def super_admin_configured(self) -> bool:
+        return bool(
+            self.super_admin_enabled
+            and self.super_admin_email.strip()
+            and self.super_admin_password_hash.strip().startswith("$argon2id$")
+        )
+
     @property
     def microsoft_auth_configured(self) -> bool:
         return bool(

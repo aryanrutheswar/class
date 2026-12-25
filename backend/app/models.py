@@ -716,3 +716,72 @@ class MessageAccessLog(Base):
     )
     ip_address = Column(String(64), nullable=True)
     accessed_at = Column(DateTime, nullable=False, default=utcnow, index=True)
+
+
+# ---------- Super Admin System ----------
+
+class SuperAdminSession(Base):
+    __tablename__ = "super_admin_sessions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    token_hash = Column(String(64), unique=True, nullable=False, index=True)
+    csrf_token_hash = Column(String(64), nullable=False)
+    admin_email = Column(String(255), nullable=False, index=True)
+    ip_address = Column(String(64), nullable=True)
+    user_agent = Column(String(255), nullable=True)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+    last_seen_at = Column(DateTime, nullable=False, default=utcnow)
+    expires_at = Column(DateTime, nullable=False, index=True)
+    revoked_at = Column(DateTime, nullable=True, index=True)
+
+
+class SuperAdminLoginAttempt(Base):
+    __tablename__ = "super_admin_login_attempts"
+
+    id = Column(Integer, primary_key=True, index=True)
+    attempt_key = Column(String(64), unique=True, nullable=False, index=True)
+    failed_attempts = Column(Integer, nullable=False, default=0)
+    window_started_at = Column(DateTime, nullable=False, default=utcnow)
+    locked_until = Column(DateTime, nullable=True, index=True)
+    updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
+
+
+class InternalCategory(Base):
+    __tablename__ = "internal_categories"
+
+    id = Column(Integer, primary_key=True, index=True)
+    slug = Column(String(64), unique=True, nullable=False, index=True)
+    name = Column(String(120), unique=True, nullable=False)
+    description = Column(String(255), nullable=False, default="")
+    is_active = Column(Boolean, nullable=False, default=True)
+    created_by_email = Column(String(255), nullable=False, default="")
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+    updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
+
+
+class SystemConfig(Base):
+    __tablename__ = "system_configs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    config_key = Column(String(100), unique=True, nullable=False, index=True)
+    value_json = Column(Text, nullable=False, default="{}")
+    description = Column(String(255), nullable=False, default="")
+    is_sensitive = Column(Boolean, nullable=False, default=False)
+    updated_by_email = Column(String(255), nullable=False, default="")
+    updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
+
+
+class SecurityAuditLog(Base):
+    __tablename__ = "security_audit_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    event_type = Column(String(64), nullable=False, index=True)
+    actor_type = Column(String(24), nullable=False, default="anonymous", index=True)
+    actor_id = Column(Integer, nullable=True, index=True)
+    actor_email = Column(String(255), nullable=True)
+    target_type = Column(String(40), nullable=False, default="")
+    target_id = Column(String(64), nullable=True)
+    metadata_json = Column(Text, nullable=False, default="{}")
+    ip_address = Column(String(64), nullable=True)
+    user_agent = Column(String(255), nullable=True)
+    created_at = Column(DateTime, nullable=False, default=utcnow, index=True)

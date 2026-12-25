@@ -3,6 +3,10 @@ backend/.venv/
 **/__pycache__/
 *.pyc
 backend/.env
+.env
+.env.*
+!.env.example
+!backend/.env.example
 backend/.pytest_cache/
 backend/media_uploads/
 

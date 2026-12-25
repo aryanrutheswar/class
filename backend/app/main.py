@@ -19,6 +19,7 @@ from app.routers import (
     posts,
     preferences,
     stories,
+    super_admin,
     users,
 )
 
@@ -78,6 +79,7 @@ app.include_router(stories.router)
 app.include_router(chat.router)
 app.include_router(media.router)
 app.include_router(notifications.router)
+app.include_router(super_admin.router)
 
 
 @app.get("/api/health")

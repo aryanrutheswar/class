@@ -17,6 +17,8 @@ import AccountSettingsPage from "./pages/AccountSettingsPage";
 import SettingsPage from "./pages/SettingsPage";
 import AppearanceSettingsPage from "./pages/AppearanceSettingsPage";
 import AdminPanelPage from "./pages/AdminPanelPage";
+import SuperAdminDashboardPage from "./pages/SuperAdminDashboardPage";
+import SuperAdminLoginPage from "./pages/SuperAdminLoginPage";
 
 function FullscreenLoader() {
   return (
@@ -172,6 +174,8 @@ export default function App() {
                 </ProtectedRoute>
               }
             />
+            <Route path="/super-admin/login" element={<SuperAdminLoginPage />} />
+            <Route path="/super-admin" element={<SuperAdminDashboardPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </BrowserRouter>
